@@ -110,7 +110,7 @@ function validate(body) {
   if (!/^[\w\u4e00-\u9fa5·_-]+$/.test(username)) return { error: "用户名只能用中英文、数字、下划线、连字符" };
   if (!/^\d{5,12}$/.test(qq)) return { error: "QQ 号要是 5~12 位数字" };
   if (password.length < LIMITS.passwordMin) return { error: "密码至少 " + LIMITS.passwordMin + " 位" };
-  if (password.length > LIMITS.passwordMax) return { error: "密码太长了" };
+  if (password.length > LIMITS.passwordMax) return { error: "密码最多 72 位" };
   return { username, qq, password };
 }
 
@@ -130,7 +130,7 @@ export async function onRequestPost(context) {
   try {
     body = await context.request.json();
   } catch {
-    return json({ ok: false, error: "请求格式不对" }, 400);
+    return json({ ok: false, error: "刚才那下没成，再试一次" }, 400);
   }
 
   const v = validate(body);

@@ -75,7 +75,7 @@ async function recount(store) {
 }
 
 export async function onRequestGet(context) {
-  if (!(await authorize(context))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!(await authorize(context))) return json({ ok: false, error: "令牌不对" }, 401);
 
   const store = getStore(STORE);
   const claims = await listSidClaims(store);
@@ -120,11 +120,11 @@ export async function onRequestGet(context) {
 }
 
 export async function onRequestPost(context) {
-  if (!(await authorize(context))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!(await authorize(context))) return json({ ok: false, error: "令牌不对" }, 401);
 
   const store = getStore(STORE);
   let body;
-  try { body = await context.request.json(); } catch { return json({ ok: false, error: "请求格式不对" }, 400); }
+  try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const action = String(body.action || "");
 
@@ -141,7 +141,7 @@ export async function onRequestPost(context) {
 
   /* ---------- 黄V（认证） ---------- */
   if (action === "set-verified") {
-    if (!user) return json({ ok: false, error: "账号不存在" }, 404);
+    if (!user) return json({ ok: false, error: "没有这个账号" }, 404);
     const v = body.verified === true;
     const next = Object.assign({}, user, { verified: v, verifiedAt: v ? new Date().toISOString() : "" });
     await store.setJSON("users/" + regId + ".json", next);
@@ -150,10 +150,10 @@ export async function onRequestPost(context) {
 
   /* ---------- 重置密码 ---------- */
   if (action === "reset-password") {
-    if (!user) return json({ ok: false, error: "账号不存在" }, 404);
+    if (!user) return json({ ok: false, error: "没有这个账号" }, 404);
     const password = String(body.password || "");
     if (password.length < 8) return json({ ok: false, error: "密码至少 8 位" }, 400);
-    if (password.length > 72) return json({ ok: false, error: "密码太长了" }, 400);
+    if (password.length > 72) return json({ ok: false, error: "密码最多 72 位" }, 400);
 
     const salt = crypto.getRandomValues(new Uint8Array(16));
     const hash = await hashPassword(password, salt, PBKDF2_ITER);
@@ -167,7 +167,7 @@ export async function onRequestPost(context) {
 
   /* ---------- 删号 ---------- */
   if (action === "delete") {
-    if (!user && !body.freeSid) return json({ ok: false, error: "账号不存在" }, 404);
+    if (!user && !body.freeSid) return json({ ok: false, error: "没有这个账号" }, 404);
 
     const sid = user ? user.sid : "";
     const qq = user ? user.qq : "";

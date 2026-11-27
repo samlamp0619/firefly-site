@@ -140,7 +140,7 @@ export async function onRequestPost(context) {
   try {
     body = await context.request.json();
   } catch {
-    return json({ ok: false, error: "请求格式不正确" }, 400);
+    return json({ ok: false, error: "刚才那下没成，再试一次" }, 400);
   }
 
   const sessionId = clean(body.sessionId, 40);
@@ -153,7 +153,7 @@ export async function onRequestPost(context) {
     return json({ ok: false, error: "QQ 号看起来不对，请填写 5~12 位数字" }, 400);
   }
   if (!sessionId) {
-    return json({ ok: false, error: "会话无效，请刷新页面重新进入" }, 400);
+    return json({ ok: false, error: "页面放太久了，刷新一下" }, 400);
   }
 
   const store = getStore(STORE_NAME);
@@ -164,10 +164,10 @@ export async function onRequestPost(context) {
     session = await store.get(`sessions/${sessionId}.json`, { type: "json", consistency: "strong" });
   } catch (e) {
     console.error("[exam-submit] 读会话失败", e && e.message);
-    return json({ ok: false, error: "服务器繁忙，请重试" }, 500);
+    return json({ ok: false, error: "刚才没成，再点一次" }, 500);
   }
   if (!session) {
-    return json({ ok: false, error: "会话不存在或已失效，请刷新页面重新进入" }, 400);
+    return json({ ok: false, error: "页面放太久了，刷新一下" }, 400);
   }
 
   const started = Date.parse(session.startedAt);
@@ -176,14 +176,14 @@ export async function onRequestPost(context) {
 
   if (!isPreviewSession) {
     if (!(started >= OPEN_AT && started < CLOSE_AT)) {
-      return json({ ok: false, code: "CLOSED", error: "这场考核已经结束了" }, 403);
+      return json({ ok: false, code: "CLOSED", error: "考核已经结束了" }, 403);
     }
   }
   if (now - started > DURATION_MS + GRACE_MS) {
     return json({
       ok: false,
       code: "TIMEOUT",
-      error: "已超过 60 分钟答题时间，本次答卷未能提交",
+      error: "超过 60 分钟了，这份答卷没交上",
     }, 403);
   }
 
@@ -197,7 +197,7 @@ export async function onRequestPost(context) {
           return json({
             ok: false,
             code: "DUPLICATE",
-            error: "这个 QQ 号已经提交过答卷了，每人仅有一次机会",
+            error: "这个 QQ 交过卷了，每人一次",
           }, 409);
         }
       }
@@ -250,7 +250,7 @@ export async function onRequestPost(context) {
     await store.setJSON(`records/${sessionId}.json`, record);
   } catch (e) {
     console.error("[exam-submit] 保存失败", e && e.message, e && e.stack);
-    return json({ ok: false, error: "保存答卷失败，请稍后重试" }, 500);
+    return json({ ok: false, error: "答卷没保存上，再提交一次" }, 500);
   }
 
   return json({

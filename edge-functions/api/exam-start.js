@@ -73,7 +73,7 @@ export async function onRequestPost(context) {
     await store.setJSON(`sessions/${id}.json`, { id, startedAt, preview: isPreviewMode });
   } catch (e) {
     console.error("[exam-start] 写入失败", e && e.message, e && e.stack);
-    return json({ ok: false, error: "开启失败，请刷新重试" }, 500);
+    return json({ ok: false, error: "没打开，刷新一下再试" }, 500);
   }
 
   return json({

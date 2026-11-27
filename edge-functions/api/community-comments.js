@@ -144,10 +144,10 @@ async function listComments(context, store) {
 
 async function create(context, store) {
   const me = await session(context.request);
-  if (!me) return json({ ok: false, error: "请先登录" }, 401);
+  if (!me) return json({ ok: false, error: "先登录一下" }, 401);
 
   let body;
-  try { body = await context.request.json(); } catch { return json({ ok: false, error: "请求格式不对" }, 400); }
+  try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const postId = String(body.postId || "").replace(/[^a-z0-9]/g, "");
   if (!postId) return json({ ok: false, error: "缺少帖子 id" }, 400);
@@ -161,14 +161,14 @@ async function create(context, store) {
   const now = Date.now();
   if (rl && rl.lastComment && now - rl.lastComment < COMMENT_COOLDOWN_MS) {
     const wait = Math.ceil((COMMENT_COOLDOWN_MS - (now - rl.lastComment)) / 1000);
-    return json({ ok: false, error: "评论太快了，等 " + wait + " 秒" }, 429);
+    return json({ ok: false, error: "慢一点，等 " + wait + " 秒" }, 429);
   }
 
   /* 帖子必须存在，顺便把评论数缓存 +1 */
   const postKey = await findPostKey(store, postId);
-  if (!postKey) return json({ ok: false, error: "帖子不存在" }, 404);
+  if (!postKey) return json({ ok: false, error: "这条帖子没了" }, 404);
   const post = await store.get(postKey, { type: "json", consistency: "strong" });
-  if (!post) return json({ ok: false, error: "帖子不存在" }, 404);
+  if (!post) return json({ ok: false, error: "这条帖子没了" }, 404);
 
   const existing = await store.list({ prefix: "comments/" + postId + "/", consistency: "strong" });
   if (existing.blobs.length >= MAX_PER_POST) {
@@ -190,7 +190,7 @@ async function create(context, store) {
 async function remove(context, store) {
   const me = await session(context.request);
   const admin = await isAdmin(context.request);
-  if (!me && !admin) return json({ ok: false, error: "请先登录" }, 401);
+  if (!me && !admin) return json({ ok: false, error: "先登录一下" }, 401);
 
   const url = new URL(context.request.url);
   const postId = (url.searchParams.get("postId") || "").replace(/[^a-z0-9]/g, "");
@@ -199,10 +199,10 @@ async function remove(context, store) {
 
   const r = await store.list({ prefix: "comments/" + postId + "/", consistency: "strong" });
   const key = r.blobs.map(b => b.key).find(k => k.indexOf("-" + cid + ".json") > 0);
-  if (!key) return json({ ok: false, error: "评论不存在" }, 404);
+  if (!key) return json({ ok: false, error: "这条评论没了" }, 404);
 
   const c = await store.get(key, { type: "json", consistency: "strong" });
-  if (!c) return json({ ok: false, error: "评论不存在" }, 404);
+  if (!c) return json({ ok: false, error: "这条评论没了" }, 404);
   if (!admin && c.regId !== me.uid) return json({ ok: false, error: "只能删自己的评论" }, 403);
 
   await store.delete(key);

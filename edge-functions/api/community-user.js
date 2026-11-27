@@ -83,7 +83,7 @@ async function findKey(store, prefix, id) {
 
 export async function onRequestGet(context) {
   const me = await session(context.request);
-  if (!me) return json({ ok: false, error: "登录后才能查看" }, 401);
+  if (!me) return json({ ok: false, error: "登录后才能看" }, 401);
 
   const url = new URL(context.request.url);
   const postId = safeId(url.searchParams.get("postId"));
@@ -95,22 +95,22 @@ export async function onRequestGet(context) {
 
   if (commentId) {
     const key = await findKey(store, "comments/" + postId + "/", commentId);
-    if (!key) return json({ ok: false, error: "评论不存在" }, 404);
+    if (!key) return json({ ok: false, error: "这条评论没了" }, 404);
     const c = await store.get(key, { type: "json", consistency: "strong" });
-    if (!c) return json({ ok: false, error: "评论不存在" }, 404);
+    if (!c) return json({ ok: false, error: "这条评论没了" }, 404);
     regId = c.regId;
   } else {
     const key = await findKey(store, "posts/", postId);
-    if (!key) return json({ ok: false, error: "帖子不存在" }, 404);
+    if (!key) return json({ ok: false, error: "这条帖子没了" }, 404);
     const p = await store.get(key, { type: "json", consistency: "strong" });
-    if (!p) return json({ ok: false, error: "帖子不存在" }, 404);
+    if (!p) return json({ ok: false, error: "这条帖子没了" }, 404);
     regId = p.regId;
   }
 
-  if (!regId) return json({ ok: false, error: "找不到作者" }, 404);
+  if (!regId) return json({ ok: false, error: "看不到作者信息" }, 404);
 
   const u = await getStore(USERS).get("users/" + regId + ".json", { type: "json", consistency: "strong" });
-  if (!u) return json({ ok: false, error: "作者账号已不存在" }, 404);
+  if (!u) return json({ ok: false, error: "作者账号已注销" }, 404);
 
   return json({
     ok: true,

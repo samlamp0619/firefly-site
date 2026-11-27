@@ -181,10 +181,10 @@ async function feed(context, store) {
 /* ---------- 发帖 ---------- */
 async function create(context, store) {
   const me = await session(context.request);
-  if (!me) return json({ ok: false, error: "请先登录" }, 401);
+  if (!me) return json({ ok: false, error: "先登录一下" }, 401);
 
   let body;
-  try { body = await context.request.json(); } catch { return json({ ok: false, error: "请求格式不对" }, 400); }
+  try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const text = clean(body.body, MAX_BODY);
   if (!text) return json({ ok: false, error: "内容不能为空" }, 400);
@@ -196,7 +196,7 @@ async function create(context, store) {
   const now = Date.now();
   if (rl && rl.lastPost && now - rl.lastPost < POST_COOLDOWN_MS) {
     const wait = Math.ceil((POST_COOLDOWN_MS - (now - rl.lastPost)) / 1000);
-    return json({ ok: false, error: "发太快了，等 " + wait + " 秒再发" }, 429);
+    return json({ ok: false, error: "慢一点，等 " + wait + " 秒" }, 429);
   }
 
   const id = newId();
@@ -221,17 +221,17 @@ async function create(context, store) {
 async function remove(context, store) {
   const me = await session(context.request);
   const admin = await isAdmin(context.request);
-  if (!me && !admin) return json({ ok: false, error: "请先登录" }, 401);
+  if (!me && !admin) return json({ ok: false, error: "先登录一下" }, 401);
 
   const id = (new URL(context.request.url).searchParams.get("id") || "").replace(/[^a-z0-9]/g, "");
   if (!id) return json({ ok: false, error: "缺少帖子 id" }, 400);
 
   const r = await store.list({ prefix: "posts/", consistency: "strong" });
   const key = r.blobs.map(b => b.key).find(k => k.indexOf("-" + id + ".json") > 0);
-  if (!key) return json({ ok: false, error: "帖子不存在" }, 404);
+  if (!key) return json({ ok: false, error: "这条帖子没了" }, 404);
 
   const p = await store.get(key, { type: "json", consistency: "strong" });
-  if (!p) return json({ ok: false, error: "帖子不存在" }, 404);
+  if (!p) return json({ ok: false, error: "这条帖子没了" }, 404);
   if (!admin && p.regId !== me.uid) return json({ ok: false, error: "只能删自己的帖子" }, 403);
 
   await store.delete(key);

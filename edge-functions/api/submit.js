@@ -56,10 +56,10 @@ export async function onRequestPost(context) {
   try {
     body = await context.request.json();
   } catch {
-    return json({ ok: false, error: "请求格式不正确" }, 400);
+    return json({ ok: false, error: "刚才那下没成，再试一次" }, 400);
   }
   if (!body || typeof body !== "object") {
-    return json({ ok: false, error: "请求格式不正确" }, 400);
+    return json({ ok: false, error: "刚才那下没成，再试一次" }, 400);
   }
 
   // 蜜罐：只有自动化脚本会填这一栏。假装成功，别让它知道被识破了。
@@ -69,16 +69,16 @@ export async function onRequestPost(context) {
   const singer = clean(body.singer);
   const submitter = clean(body.submitter);
 
-  if (!song) return json({ ok: false, error: "请填写歌曲名" }, 400);
-  if (!singer) return json({ ok: false, error: "请填写原唱" }, 400);
-  if (!submitter) return json({ ok: false, error: "请填写投稿人昵称" }, 400);
+  if (!song) return json({ ok: false, error: "填一下歌曲名" }, 400);
+  if (!singer) return json({ ok: false, error: "填一下原唱" }, 400);
+  if (!submitter) return json({ ok: false, error: "填一下你的昵称" }, 400);
 
   if (song.length > MAX_LEN.song) return json({ ok: false, error: `歌曲名请控制在 ${MAX_LEN.song} 字以内` }, 400);
   if (singer.length > MAX_LEN.singer) return json({ ok: false, error: `原唱请控制在 ${MAX_LEN.singer} 字以内` }, 400);
   if (submitter.length > MAX_LEN.submitter) return json({ ok: false, error: `投稿人请控制在 ${MAX_LEN.submitter} 字以内` }, 400);
 
   if (body.agree !== true) {
-    return json({ ok: false, error: "请先勾选授权确认" }, 400);
+    return json({ ok: false, error: "先勾一下授权确认" }, 400);
   }
 
   if (HAS_URL.test(song) || HAS_URL.test(singer) || HAS_URL.test(submitter)) {
@@ -106,7 +106,7 @@ export async function onRequestPost(context) {
     await store.setJSON(key, record);
   } catch (e) {
     console.error("[submit] 写入失败", e && e.message, e && e.stack);
-    return json({ ok: false, error: "保存失败了，请稍后再试一次" }, 500);
+    return json({ ok: false, error: "没保存上，再点一次" }, 500);
   }
 
   return json({ ok: true, id });

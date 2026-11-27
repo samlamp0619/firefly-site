@@ -81,7 +81,7 @@ export async function onRequestPost(context) {
   const store = getStore(STORE);
 
   let body;
-  try { body = await context.request.json(); } catch { return json({ ok: false, error: "请求格式不对" }, 400); }
+  try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const account = String(body.account == null ? "" : body.account).trim().slice(0, 40);
   const password = String(body.password == null ? "" : body.password);
@@ -92,7 +92,7 @@ export async function onRequestPost(context) {
   const failRec = await store.get(failKey, { type: "json", consistency: "strong" });
   if (failRec && failRec.until && Date.now() < failRec.until) {
     const mins = Math.ceil((failRec.until - Date.now()) / 60000);
-    return json({ ok: false, error: "密码错太多次了，请 " + mins + " 分钟后再试" }, 429);
+    return json({ ok: false, error: "密码错了太多次，等 " + mins + " 分钟" }, 429);
   }
 
   async function recordFail() {

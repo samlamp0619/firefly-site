@@ -115,7 +115,7 @@ export async function onRequestPost(context) {
   }
 
   let body;
-  try { body = await context.request.json(); } catch { return json({ ok: false, error: "请求格式不对" }, 400); }
+  try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const text = clean(body.text, MAX_TEXT);
   if (!text) return json({ ok: false, error: "说点什么吧" }, 400);
@@ -138,8 +138,8 @@ export async function onRequestPost(context) {
     return json({
       ok: false,
       error: verified
-        ? "今天聊得有点多啦，明天再来吧～"
-        : "普通用户每天 " + DAILY_NORMAL + " 条，今天用完了。认证（黄V）用户可以聊更多。",
+        ? "今天 " + DAILY_VERIFIED + " 条用完了，明天 0 点恢复"
+        : "今天 " + DAILY_NORMAL + " 条用完了，明天 0 点恢复",
       remaining: 0,
       limit,
       verified,

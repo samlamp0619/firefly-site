@@ -76,10 +76,10 @@ async function session(request) {
 
 export async function onRequestPost(context) {
   const me = await session(context.request);
-  if (!me) return json({ ok: false, error: "请先登录" }, 401);
+  if (!me) return json({ ok: false, error: "先登录一下" }, 401);
 
   let body;
-  try { body = await context.request.json(); } catch { return json({ ok: false, error: "请求格式不对" }, 400); }
+  try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const postId = String(body.postId || "").replace(/[^a-z0-9]/g, "");
   if (!postId) return json({ ok: false, error: "缺少帖子 id" }, 400);

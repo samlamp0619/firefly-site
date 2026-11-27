@@ -36,7 +36,7 @@ async function authorize(context) {
 
 /* ---------- 取待回答的消息 ---------- */
 export async function onRequestGet(context) {
-  if (!(await authorize(context))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!(await authorize(context))) return json({ ok: false, error: "令牌不对" }, 401);
 
   const store = getStore(STORE);
   const r = await store.list({ prefix: "queue/", consistency: "strong" });
@@ -62,10 +62,10 @@ export async function onRequestGet(context) {
 
 /* ---------- 写回回复 ---------- */
 export async function onRequestPost(context) {
-  if (!(await authorize(context))) return json({ ok: false, error: "unauthorized" }, 401);
+  if (!(await authorize(context))) return json({ ok: false, error: "令牌不对" }, 401);
 
   let body;
-  try { body = await context.request.json(); } catch { return json({ ok: false, error: "请求格式不对" }, 400); }
+  try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const id = String(body.id || "").replace(/[^a-z0-9]/g, "");
   if (!id) return json({ ok: false, error: "缺少消息 id" }, 400);

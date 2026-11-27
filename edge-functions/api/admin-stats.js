@@ -46,7 +46,7 @@ export async function onRequestGet(context) {
   const url = new URL(context.request.url);
   const token = url.searchParams.get("token") || "";
   if (!token || (await sha256Hex(token)) !== TOKEN_SHA256) {
-    return json({ ok: false, error: "unauthorized" }, 401);
+    return json({ ok: false, error: "令牌不对" }, 401);
   }
 
   /* ?raw=1：不做统计，直接把 get / list 的原始结果掏出来。
