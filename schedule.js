@@ -147,6 +147,7 @@
     { date: "2026-12-04", song: "譬如我", singer: "洛天依Official", submitter: "", link: "" },
     { date: "2026-12-11", song: "白月光与朱砂痣", singer: "大籽", submitter: "流萤622", link: "" },
     { date: "2026-12-18", song: "Dream of firefly", singer: "JEReka", submitter: "愿为星萤照夜行", link: "" },
+    { date: "2026-12-20", song: "按下按钮03", singer: "", submitter: "", link: "" },
     { date: "2026-12-25", song: "我知道", singer: "By2", submitter: "Lain.", link: "" },
     { date: "2026-12-31", song: "我想长大是个谎言", singer: "上下左右p/诗岸", submitter: "", link: "" },
 
