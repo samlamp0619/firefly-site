@@ -40,6 +40,11 @@
   let rtOnly = false;
   try { rtOnly = localStorage.getItem("bg-rt-only") === "1"; } catch {}
 
+  /* 「背景自动轮换」：默认开。只有明确存了 "0" 才算关掉，
+     这样老用户没设过这个值的时候行为不变。 */
+  let rotate = true;
+  try { rotate = localStorage.getItem("bg-rotate") !== "0"; } catch {}
+
   const rtToggle = document.getElementById("rt-only");
   if (rtToggle) rtToggle.checked = rtOnly;
 
@@ -119,7 +124,8 @@
   }
 
   function startTimer() {
-    if (timer || reduceMotion || pool.length < 2) return;
+    /* rotate 关掉时只留一张图不动；reduceMotion 是系统的「减少动态效果」偏好 */
+    if (timer || reduceMotion || !rotate || pool.length < 2) return;
     timer = setInterval(() => {
       showAt((cur + 1) % pool.length);
     }, 8000);
@@ -148,6 +154,19 @@
       restartCarousel();
     });
   }
+
+  /* 在设置页改了背景选项，回到首页时不用刷新也能跟上。
+     storage 事件只在**其他标签页**改动时触发，正好符合这个场景。 */
+  window.addEventListener("storage", e => {
+    if (e.key === "bg-rt-only") {
+      rtOnly = e.newValue === "1";
+      if (rtToggle) rtToggle.checked = rtOnly;
+      restartCarousel();
+    } else if (e.key === "bg-rotate") {
+      rotate = e.newValue !== "0";
+      restartCarousel();
+    }
+  });
 
   /* ================= 实时换一批 ================= */
   // 浏览器直连 lolicon（服务端已验证可用；浏览器端受 CORS 影响，失败则自动降级）

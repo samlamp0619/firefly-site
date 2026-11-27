@@ -93,15 +93,34 @@
       </button>
       <ul class="nav-links" id="nav-links">
         <li><a href="#hero">首页</a></li>
-        <li><a href="#about">关于</a></li>
-        <li><a href="#notice">公告</a></li>
-        <li><a href="#schedule">排期</a></li>
-        <li><a href="#resources">资源</a></li>
-        <li><a href="#projects">作品</a></li>
-        <li><a href="community.html">社区</a></li>
-        <li><a href="chat.html">对话</a></li>
-        <li><a href="#contact">联系</a></li>
-        <li><a href="#survey">问卷</a></li>
+
+        <li class="nav-group">
+          <button type="button" class="nav-group-btn" aria-expanded="false">作品 <i aria-hidden="true"></i></button>
+          <ul class="nav-sub">
+            <li><a href="#schedule">发稿计划</a></li>
+            <li><a href="#projects">翻唱作品</a></li>
+            <li><a href="#materials">视频素材</a></li>
+          </ul>
+        </li>
+
+        <li class="nav-group">
+          <button type="button" class="nav-group-btn" aria-expanded="false">互动 <i aria-hidden="true"></i></button>
+          <ul class="nav-sub">
+            <li><a href="community.html">社区</a></li>
+            <li><a href="chat.html">在线对话</a></li>
+            <li><a href="#survey">歌曲投稿</a></li>
+          </ul>
+        </li>
+
+        <li class="nav-group">
+          <button type="button" class="nav-group-btn" aria-expanded="false">更多 <i aria-hidden="true"></i></button>
+          <ul class="nav-sub">
+            <li><a href="#about">关于我</a></li>
+            <li><a href="#notice">公告</a></li>
+            <li><a href="#resources">资源</a></li>
+            <li><a href="#contact">联系我</a></li>
+          </ul>
+        </li>
       </ul>
     </nav>
   </header>
@@ -285,6 +304,18 @@
       </div>
     </section>
 
+    <!-- ============ 视频素材 ============ -->
+    <section id="materials" class="section">
+      <div class="container">
+        <h2 class="section-title reveal">视频素材 <span class="deco">✦</span></h2>
+        <p class="section-lead reveal">
+          自己做的视频素材，翻唱投稿和剪辑都能用。
+          点开卡片去下载，不用署我的名。
+        </p>
+        <div class="material-grid" id="material-grid"></div>
+      </div>
+    </section>
+
     <!-- ============ 关注 CTA ============ -->
     <section id="follow" class="section">
       <div class="container">
@@ -411,6 +442,7 @@
   <script defer src="bg-realtime.js"></script>
   <script defer src="videos.js"></script>
   <script defer src="projects.js"></script>
+  <script defer src="materials.js"></script>
   <script defer src="schedule.js"></script>
   <script defer src="survey.js"></script>
   <script defer src="auth.js"></script>

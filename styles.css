@@ -3221,3 +3221,293 @@ html[data-theme="dark"] .chat-bg {
   .admin-stat b { font-size: 1.25rem; }
   .admin-week { height: 76px; }
 }
+
+/* ============================================================
+   导航分组下拉
+   顶级从 10 项压到 4 项：首页 / 作品 / 互动 / 更多
+   ============================================================ */
+
+.nav-group { position: relative; }
+
+.nav-group-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font: inherit;
+  font-weight: 500;
+  font-size: inherit;
+  padding: 8px 11px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.25s, background 0.25s;
+}
+
+.nav-group-btn:hover,
+.nav-group:hover .nav-group-btn,
+.nav-group:focus-within .nav-group-btn {
+  color: var(--purple);
+  background: rgba(31, 158, 146, 0.12);
+}
+
+/* 小三角 */
+.nav-group-btn i {
+  display: block;
+  width: 0;
+  height: 0;
+  border-left: 3.5px solid transparent;
+  border-right: 3.5px solid transparent;
+  border-top: 4px solid currentColor;
+  opacity: 0.6;
+  transition: transform 0.22s;
+}
+
+.nav-group:hover .nav-group-btn i,
+.nav-group:focus-within .nav-group-btn i { transform: translateY(1px) rotate(180deg); }
+
+/* 子菜单 */
+.nav-sub {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  min-width: 148px;
+  list-style: none;
+  padding: 6px;
+  border-radius: 14px;
+  background: #fdfaff;
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: 0 12px 32px rgba(31, 88, 80, 0.16);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  opacity: 0;
+  visibility: hidden;
+  transform: translate(-50%, -6px);
+  transition: opacity 0.2s, transform 0.2s, visibility 0.2s;
+  z-index: 60;
+}
+
+html[data-theme="dark"] .nav-sub {
+  background: #121f24;
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+}
+
+.nav-group:hover .nav-sub,
+.nav-group:focus-within .nav-sub {
+  opacity: 1;
+  visibility: visible;
+  transform: translate(-50%, 0);
+}
+
+.nav-sub a {
+  display: block;
+  padding: 8px 14px;
+  border-radius: 9px;
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  transition: color 0.18s, background 0.18s;
+}
+
+.nav-sub a:hover {
+  color: var(--purple);
+  background: rgba(31, 158, 146, 0.1);
+}
+
+/* 移动端：子菜单改成内联铺开，跟着汉堡菜单一起展开 */
+@media (max-width: 860px) {
+  .nav-group { width: 100%; }
+  .nav-group-btn { width: 100%; justify-content: space-between; padding: 12px 16px; }
+  .nav-group-btn i { opacity: 0.4; }
+
+  .nav-sub {
+    position: static;
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    box-shadow: none;
+    background: transparent;
+    border: 0;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 0 0 4px 12px;
+    min-width: 0;
+    display: none;
+  }
+
+  .nav-group:hover .nav-sub,
+  .nav-group:focus-within .nav-sub { display: block; transform: none; }
+
+  .nav-sub a { padding: 9px 16px; font-size: 0.9rem; }
+}
+
+/* ============================================================
+   视频素材
+   ============================================================ */
+
+.section-lead {
+  max-width: 620px;
+  margin: -6px auto 26px;
+  text-align: center;
+  font-size: 0.92rem;
+  line-height: 1.8;
+  color: var(--ink-soft);
+}
+
+.material-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 18px;
+}
+
+.material-card {
+  border-radius: 18px;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: transform 0.25s, box-shadow 0.25s;
+}
+
+.material-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 36px rgba(31, 88, 80, 0.18);
+}
+
+.material-cover {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.material-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.45s ease;
+}
+
+.material-card:hover .material-cover img { transform: scale(1.04); }
+
+.material-cover.is-locked { cursor: default; }
+
+/* 播放按钮 */
+.material-play {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 52px;
+  height: 52px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  font-size: 0.95rem;
+  color: #fff;
+  background: rgba(16, 24, 26, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  transition: background 0.22s, transform 0.22s;
+}
+
+.material-card:hover .material-play {
+  background: rgba(46, 196, 182, 0.85);
+  transform: scale(1.08);
+}
+
+/* 右上角角标（比如「12-04 发稿」） */
+.material-note {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  font-size: 0.68rem;
+  font-weight: 700;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: #10181a;
+  background: linear-gradient(120deg, var(--purple), var(--pink));
+}
+
+.material-body {
+  padding: 14px 16px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex: 1;
+}
+
+.material-body h3 {
+  font-family: var(--font-head);
+  font-size: 1.02rem;
+  color: var(--ink);
+}
+
+.material-desc {
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  line-height: 1.6;
+}
+
+.material-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.material-tags span {
+  font-size: 0.68rem;
+  padding: 2px 9px;
+  border-radius: 999px;
+  color: var(--ink-soft);
+  background: rgba(127, 127, 127, 0.14);
+}
+
+.material-link {
+  margin-top: auto;
+  padding-top: 10px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--purple);
+}
+
+.material-link:hover { text-decoration: underline; }
+.material-link.is-off { color: var(--ink-soft); font-weight: 500; cursor: default; }
+.material-link.is-off:hover { text-decoration: none; }
+
+.material-empty {
+  grid-column: 1 / -1;
+  text-align: center;
+  padding: 40px 0;
+  color: var(--ink-soft);
+  font-size: 0.9rem;
+}
+
+@media (max-width: 620px) {
+  .material-grid { grid-template-columns: 1fr; }
+}
+
+/* 最后一个分组的下拉右对齐，否则会顶出页面右边界被裁 */
+.nav-group:last-child .nav-sub {
+  left: auto;
+  right: 0;
+  transform: translateY(-6px);
+}
+
+.nav-group:last-child:hover .nav-sub,
+.nav-group:last-child:focus-within .nav-sub {
+  transform: translateY(0);
+}
+
+@media (max-width: 860px) {
+  .nav-group:last-child .nav-sub { right: auto; transform: none; }
+  .nav-group:last-child:hover .nav-sub,
+  .nav-group:last-child:focus-within .nav-sub { transform: none; }
+}

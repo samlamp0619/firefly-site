@@ -264,6 +264,7 @@
      ============================================================ */
 
   const RT_KEY = "bg-rt-only";
+  const ROTATE_KEY = "bg-rotate";
   const POOL_KEY = "bg-live-pool";
 
   const rtSw = $("bg-rt-only");
@@ -274,6 +275,19 @@
       const nextVal = !now;
       rtSw.setAttribute("aria-checked", nextVal ? "true" : "false");
       ls(RT_KEY, nextVal ? "1" : "0");
+    });
+  }
+
+  /* 自动轮换：默认开，只有明确存了 "0" 才算关。
+     和 main.js 里的判断保持一致，老用户没设过这个值时行为不变。 */
+  const rotateSw = $("bg-rotate");
+  if (rotateSw) {
+    rotateSw.setAttribute("aria-checked", ls(ROTATE_KEY) === "0" ? "false" : "true");
+    rotateSw.addEventListener("click", () => {
+      const now = rotateSw.getAttribute("aria-checked") === "true";
+      const nextVal = !now;
+      rotateSw.setAttribute("aria-checked", nextVal ? "true" : "false");
+      ls(ROTATE_KEY, nextVal ? "1" : "0");
     });
   }
 
