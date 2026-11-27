@@ -105,10 +105,10 @@ export async function onRequestPost(context) {
     return json({
       ok: false,
       error: hasCookie
-        ? "登录状态已失效，请退出后重新登录"
+        ? "登录过期了，重新登一次"
         : (proto === "http"
-            ? "你正在用 http 访问，登录 Cookie 存不下来。请改用 https://samlamp.top"
-            : "没有收到登录信息，请先登录"),
+            ? "用 https:// 打开，http 下 Cookie 存不下来"
+            : "先登录一下"),
       code: hasCookie ? "session_invalid" : "session_missing",
       proto,
     }, 401);
