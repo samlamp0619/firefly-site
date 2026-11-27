@@ -62,11 +62,15 @@ export async function onRequestGet(context) {
     // 强一致：刚提交的投稿也要立刻能读到
     const { blobs } = await store.list({ prefix: "items/", consistency: "strong" });
 
-    const items = [];
-    for (const b of blobs) {
-      const rec = await store.get(b.key, { type: "json", consistency: "strong" });
-      if (rec && rec.id) items.push(rec);
-    }
+    /* 并行读。原来是 for 循环串行，每条约 2 秒的 Blob 往返叠起来，
+       几条记录就把函数超时耗光了。 */
+    const loaded = await Promise.all(blobs.map(async b => {
+      try {
+        const rec = await store.get(b.key, { type: "json", consistency: "strong" });
+        return rec && rec.id ? rec : null;
+      } catch { return null; }
+    }));
+    const items = loaded.filter(Boolean);
     items.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
 
     return json({ ok: true, count: items.length, items });
