@@ -45,6 +45,18 @@
   let rotate = true;
   try { rotate = localStorage.getItem("bg-rotate") !== "0"; } catch {}
 
+  /* 设置页里的背景选项：图片 / 纯色、纯色值、从第几张开始 */
+  let bgMode = "image";
+  let bgColor = "#0d181c";
+  let startIndex = 0;
+  try {
+    bgMode = localStorage.getItem("bg-mode") === "solid" ? "solid" : "image";
+    const c = localStorage.getItem("bg-color") || "";
+    if (/^#[0-9a-f]{6}$/i.test(c)) bgColor = c;
+    const i = Number(localStorage.getItem("bg-index"));
+    if (Number.isFinite(i) && i >= 0) startIndex = Math.floor(i);
+  } catch {}
+
   const rtToggle = document.getElementById("rt-only");
   if (rtToggle) rtToggle.checked = rtOnly;
 
@@ -136,6 +148,17 @@
     cur = 0; layerTurn = 0;
     loadToken++;                            // 作废在途回调
     if (timer) { clearInterval(timer); timer = null; }
+
+    /* 纯色模式：不读图，整个轮播层涂成用户选的颜色 */
+    if (bgMode === "solid") {
+      carousel.classList.remove("ready");
+      layers.forEach(l => { l.classList.remove("active", "kb"); l.style.backgroundImage = ""; });
+      carousel.style.backgroundColor = bgColor;
+      if (creditEl) creditEl.textContent = "纯色背景 " + bgColor.toUpperCase();
+      return;
+    }
+    carousel.style.backgroundColor = "";
+
     pool = currentPool();
     if (pool.length === 0) {
       carousel.classList.remove("ready");
@@ -143,7 +166,9 @@
       if (creditEl) creditEl.textContent = rtOnly ? "暂无实时图，运行 refresh_bg.py 或点「换一批」" : "";
       return;
     }
-    showAt(0);
+
+    /* 从设置页选中的那张开始，越界就取模 */
+    showAt(pool.length ? (startIndex % pool.length) : 0);
   }
 
   // 开关事件
@@ -165,6 +190,23 @@
     } else if (e.key === "bg-rotate") {
       rotate = e.newValue !== "0";
       restartCarousel();
+    } else if (e.key === "bg-mode") {
+      bgMode = e.newValue === "solid" ? "solid" : "image";
+      restartCarousel();
+    } else if (e.key === "bg-color") {
+      const c = e.newValue || "";
+      if (/^#[0-9a-f]{6}$/i.test(c)) bgColor = c;
+      if (bgMode === "solid") restartCarousel();
+    } else if (e.key === "bg-index") {
+      const i = Number(e.newValue);
+      if (Number.isFinite(i) && i >= 0) {
+        startIndex = Math.floor(i);
+        /* 只换一张，不用重建整个轮播 */
+        if (bgMode === "image" && pool.length) {
+          if (timer) { clearInterval(timer); timer = null; }
+          showAt(startIndex % pool.length);
+        }
+      }
     }
   });
 

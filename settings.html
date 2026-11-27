@@ -128,6 +128,44 @@
         <span class="settings-sub" id="bg-credit">—</span>
       </div>
 
+      <!-- 预览：显示当前选中的那几张 -->
+      <div class="bg-preview" id="bg-preview">
+        <div class="bg-preview-img" id="bg-preview-img" role="img" aria-label="背景预览"></div>
+        <span class="bg-preview-tip" id="bg-preview-tip">—</span>
+      </div>
+
+      <!-- 播放器：上一张 / 播放暂停 / 下一张 -->
+      <div class="bg-player" id="bg-player">
+        <button type="button" class="bg-pbtn" id="bg-prev" title="上一张" aria-label="上一张">⏮</button>
+        <button type="button" class="bg-pbtn is-main" id="bg-play" title="暂停轮换" aria-label="暂停轮换">⏸</button>
+        <button type="button" class="bg-pbtn" id="bg-next" title="下一张" aria-label="下一张">⏭</button>
+        <span class="bg-pcount" id="bg-pcount">— / —</span>
+      </div>
+
+      <!-- 背景模式 -->
+      <div class="settings-row">
+        <div class="settings-row-text">
+          <b>背景来源</b>
+          <span>纯色模式不加载图片，省流量也快</span>
+        </div>
+        <div class="seg" id="bg-mode-seg" role="group" aria-label="背景来源">
+          <button type="button" data-bg-mode="image">图片</button>
+          <button type="button" data-bg-mode="solid">纯色</button>
+        </div>
+      </div>
+
+      <!-- 调色盘：只在纯色模式下出现 -->
+      <div class="settings-row" id="bg-color-row" hidden>
+        <div class="settings-row-text">
+          <b>背景颜色</b>
+          <span>点色块挑一个，右边是十六进制值</span>
+        </div>
+        <div class="bg-color-wrap">
+          <input type="color" id="bg-color" value="#0d181c" aria-label="背景颜色" />
+          <code id="bg-color-hex">#0d181c</code>
+        </div>
+      </div>
+
       <div class="settings-row">
         <div class="settings-row-text">
           <b>自动轮换</b>
@@ -179,6 +217,7 @@
 
   </main>
 
+  <script defer src="bg-realtime.js"></script>
   <script defer src="auth.js"></script>
   <script defer src="settings.js"></script>
 </body>

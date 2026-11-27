@@ -288,8 +288,209 @@
       const nextVal = !now;
       rotateSw.setAttribute("aria-checked", nextVal ? "true" : "false");
       ls(ROTATE_KEY, nextVal ? "1" : "0");
+      syncPlayer();
     });
   }
+
+  /* ============================================================
+     背景播放器 / 预览 / 纯色模式
+     ------------------------------------------------------------
+     和首页共享三个值：
+       bg-index   当前看到第几张（0 开始）
+       bg-mode    "image" | "solid"
+       bg-color   纯色模式的颜色
+
+     首页会在加载时读它们，也会通过 storage 事件实时跟上。
+     ============================================================ */
+
+  const MODE_KEY = "bg-mode";
+  const COLOR_KEY = "bg-color";
+  const INDEX_KEY = "bg-index";
+  const DEFAULT_COLOR = "#0d181c";
+
+  /* 设置页能拿到的图池：实时图 + 「换一批」拉到的那批。
+     本地兜底图在 main.js 里，设置页不加载它，所以这里只给实时图。 */
+  function bgPool() {
+    let list = Array.isArray(window.REALTIME_BG) ? window.REALTIME_BG.slice() : [];
+
+    try {
+      const saved = JSON.parse(ls(POOL_KEY) || "null");
+      if (saved && Array.isArray(saved.items) && saved.items.length) {
+        const fresh = !saved.ts || (Date.now() - saved.ts < 24 * 3600 * 1000);
+        if (fresh) list = saved.items.concat(list);
+      }
+    } catch { /* 存的东西坏了就当没有 */ }
+
+    /* 按 url 去重，顺序保持「换一批」在前 */
+    const seen = new Set();
+    return list.filter(it => {
+      if (!it || !it.url || seen.has(it.url)) return false;
+      seen.add(it.url);
+      return true;
+    });
+  }
+
+  let pool = bgPool();
+
+  function currentIndex() {
+    const raw = Number(ls(INDEX_KEY));
+    if (!pool.length) return 0;
+    const n = Number.isFinite(raw) ? Math.floor(raw) : 0;
+    return ((n % pool.length) + pool.length) % pool.length;
+  }
+
+  function isRotating() {
+    return ls(ROTATE_KEY) !== "0";
+  }
+
+  function bgModeNow() {
+    return ls(MODE_KEY) === "solid" ? "solid" : "image";
+  }
+
+  function bgColorNow() {
+    const c = ls(COLOR_KEY) || "";
+    return /^#[0-9a-f]{6}$/i.test(c) ? c : DEFAULT_COLOR;
+  }
+
+  /* ---------- 渲染 ---------- */
+
+  function renderPreview() {
+    const img = $("bg-preview-img");
+    const tip = $("bg-preview-tip");
+    if (!img || !tip) return;
+
+    if (bgModeNow() === "solid") {
+      img.style.backgroundImage = "none";
+      img.style.backgroundColor = bgColorNow();
+      img.classList.remove("is-empty");
+      tip.textContent = "纯色 " + bgColorNow().toUpperCase();
+      return;
+    }
+
+    const it = pool[currentIndex()];
+    if (!it) {
+      img.style.backgroundImage = "none";
+      img.style.backgroundColor = "";
+      img.classList.add("is-empty");
+      tip.textContent = "还没有实时图，点下面的「换一批」拉几张";
+      return;
+    }
+
+    img.classList.remove("is-empty");
+    img.style.backgroundColor = "";
+    img.style.backgroundImage = 'url("' + it.url + '")';
+    tip.textContent = it.credit || "";
+  }
+
+  function renderCount() {
+    const el = $("bg-pcount");
+    if (!el) return;
+    el.textContent = pool.length ? (currentIndex() + 1) + " / " + pool.length : "— / —";
+  }
+
+  /* 播放按钮和「自动轮换」开关是同一个状态，两边保持同步 */
+  function syncPlayer() {
+    const play = $("bg-play");
+    if (play) {
+      const on = isRotating();
+      play.textContent = on ? "⏸" : "▶";
+      play.title = on ? "暂停轮换" : "继续轮换";
+      play.setAttribute("aria-label", play.title);
+      play.classList.toggle("is-paused", !on);
+    }
+
+    /* 纯色模式下没有「第几张」，整套播放控件跟着禁用；
+       图池不到两张时前后切换也没意义。 */
+    const solid = bgModeNow() === "solid";
+
+    const rot = $("bg-rotate");
+    if (rot) {
+      rot.setAttribute("aria-checked", isRotating() ? "true" : "false");
+      rot.disabled = solid;
+    }
+
+    ["bg-prev", "bg-next"].forEach(id => {
+      const b = $(id);
+      if (b) b.disabled = solid || pool.length < 2;
+    });
+    if (play) play.disabled = solid;
+  }
+
+  function renderAll() {
+    /* 模式分段控件 */
+    Array.from(document.querySelectorAll("#bg-mode-seg button")).forEach(b => {
+      b.classList.toggle("is-active", b.dataset.bgMode === bgModeNow());
+    });
+
+    const row = $("bg-color-row");
+    if (row) row.hidden = bgModeNow() !== "solid";
+
+    const picker = $("bg-color");
+    if (picker) picker.value = bgColorNow();
+    const hex = $("bg-color-hex");
+    if (hex) hex.textContent = bgColorNow().toUpperCase();
+
+    renderPreview();
+    renderCount();
+    syncPlayer();
+  }
+
+  /* ---------- 交互 ---------- */
+
+  function step(delta) {
+    if (pool.length < 2) return;
+    const next = currentIndex() + delta;
+    ls(INDEX_KEY, String(((next % pool.length) + pool.length) % pool.length));
+    /* 手动切了就停下，否则切完 8 秒又被自动换走，很别扭 */
+    ls(ROTATE_KEY, "0");
+    renderAll();
+  }
+
+  const prevBtn = $("bg-prev");
+  if (prevBtn) prevBtn.addEventListener("click", () => step(-1));
+
+  const nextBtn = $("bg-next");
+  if (nextBtn) nextBtn.addEventListener("click", () => step(1));
+
+  const playBtn = $("bg-play");
+  if (playBtn) {
+    playBtn.addEventListener("click", () => {
+      ls(ROTATE_KEY, isRotating() ? "0" : "1");
+      syncPlayer();
+    });
+  }
+
+  Array.from(document.querySelectorAll("#bg-mode-seg button")).forEach(b => {
+    b.addEventListener("click", () => {
+      ls(MODE_KEY, b.dataset.bgMode);
+      renderAll();
+    });
+  });
+
+  const picker = $("bg-color");
+  if (picker) {
+    /* input 事件在拖动调色盘时连续触发，实时预览；change 负责落盘 */
+    picker.addEventListener("input", () => {
+      ls(COLOR_KEY, picker.value);
+      const hex = $("bg-color-hex");
+      if (hex) hex.textContent = picker.value.toUpperCase();
+      renderPreview();
+    });
+    picker.addEventListener("change", () => {
+      ls(COLOR_KEY, picker.value);
+      renderPreview();
+    });
+  }
+
+  /* 从别的标签页改了这些值，设置页这边也跟着刷新预览 */
+  window.addEventListener("storage", e => {
+    if (["bg-index", "bg-mode", "bg-color", "bg-rotate", "bg-rt-only"].indexOf(e.key) >= 0) {
+      pool = bgPool();
+      renderAll();
+    }
+  });
+
+  renderAll();
 
   /* 显示当前实时池的来源 */
   function renderCredit() {
