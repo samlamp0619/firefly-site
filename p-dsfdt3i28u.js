@@ -349,6 +349,189 @@
   });
 
   /* ============================================================
+     投稿 / 点歌
+     ============================================================ */
+
+  let subs = [];
+
+  async function loadSubs() {
+    $("sub-count").textContent = "读取中…";
+    const d = await api(withToken("/api/submissions"));
+    subs = d.items || [];
+    /* 新的在前，方便一眼看到最近的 */
+    subs.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+    $("sub-count").textContent = "共 " + d.count + " 条";
+    renderSubs();
+  }
+
+  function renderSubs() {
+    const q = ($("sub-search").value || "").trim().toLowerCase();
+    const list = q
+      ? subs.filter(s =>
+          (s.song || "").toLowerCase().indexOf(q) >= 0 ||
+          (s.singer || "").toLowerCase().indexOf(q) >= 0 ||
+          (s.submitter || "").toLowerCase().indexOf(q) >= 0)
+      : subs;
+
+    $("sub-empty").hidden = list.length > 0;
+
+    $("sub-tbody").innerHTML = list.map(s =>
+      '<tr data-id="' + esc(s.id) + '">' +
+        '<td class="admin-when">' + esc(fmtLocal(s.at)) + "</td>" +
+        "<td>" + esc(s.song || "—") + "</td>" +
+        '<td class="admin-when">' + esc(s.singer || "—") + "</td>" +
+        "<td>" + esc(s.submitter || "—") + "</td>" +
+        '<td class="admin-ops"><button type="button" class="admin-op is-danger" data-act="del-sub">删除</button></td>' +
+      "</tr>"
+    ).join("");
+  }
+
+  $("sub-search").addEventListener("input", renderSubs);
+  $("sub-reload").addEventListener("click", () => loadSubs().catch(err => alert(err.message)));
+
+  $("sub-tbody").addEventListener("click", async e => {
+    const btn = e.target.closest(".admin-op");
+    if (!btn) return;
+    const tr = e.target.closest("tr");
+    const id = tr && tr.dataset.id;
+    const rec = subs.find(s => s.id === id);
+    if (!rec) return;
+
+    if (!confirm("删掉这条投稿？\n\n" + (rec.song || "") + " / " + (rec.submitter || "匿名"))) return;
+
+    btn.disabled = true;
+    try {
+      await api(withToken("/api/submissions?id=" + encodeURIComponent(id)), { method: "DELETE" });
+      subs = subs.filter(s => s.id !== id);
+      $("sub-count").textContent = "共 " + subs.length + " 条";
+      renderSubs();
+    } catch (err) {
+      alert(err.message || "删除失败");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("sub-export").addEventListener("click", () => {
+    if (!subs.length) return alert("还没有投稿可导出");
+    downloadCsv("投稿汇总-" + bjToday() + ".csv",
+      ["时间", "歌曲", "原唱", "投稿人"],
+      subs.map(s => [fmtLocal(s.at), s.song || "", s.singer || "", s.submitter || ""]));
+  });
+
+  /* ============================================================
+     考核记录
+     ============================================================ */
+
+  let exams = [];
+
+  async function loadExams() {
+    $("exam-count").textContent = "读取中…";
+    const d = await api(withToken("/api/exam-results"));
+    exams = d.items || [];
+    $("exam-count").textContent = "共 " + d.count + " 条";
+    renderExams();
+  }
+
+  function fmtDur(sec) {
+    const n = Number(sec);
+    if (!Number.isFinite(n) || n <= 0) return "—";
+    const m = Math.floor(n / 60);
+    return m ? m + " 分 " + (n % 60) + " 秒" : n + " 秒";
+  }
+
+  function renderExams() {
+    const q = ($("exam-search").value || "").trim().toLowerCase();
+    const list = q
+      ? exams.filter(x =>
+          (x.nickname || "").toLowerCase().indexOf(q) >= 0 ||
+          (x.qq || "").indexOf(q) >= 0)
+      : exams;
+
+    $("exam-empty").hidden = list.length > 0;
+
+    $("exam-tbody").innerHTML = list.map(x => {
+      const score = (x.score == null ? "—" : x.score) + (x.total ? " / " + x.total : "");
+      const badge = x.preview ? ' <span class="admin-nov">预览</span>' : "";
+      return '<tr data-id="' + esc(x.id) + '">' +
+        "<td>" + esc(x.nickname || "—") + badge + "</td>" +
+        '<td class="admin-qq">' + esc(x.qq || "—") + "</td>" +
+        '<td class="admin-sid">' + esc(String(score)) + "</td>" +
+        '<td class="admin-when">' + esc(fmtDur(x.durationSec)) + "</td>" +
+        '<td class="admin-when">' + esc(fmtLocal(x.submittedAt)) + "</td>" +
+        '<td class="admin-ops"><button type="button" class="admin-op is-danger" data-act="del-exam">删除</button></td>' +
+      "</tr>";
+    }).join("");
+  }
+
+  $("exam-search").addEventListener("input", renderExams);
+  $("exam-reload").addEventListener("click", () => loadExams().catch(err => alert(err.message)));
+
+  $("exam-tbody").addEventListener("click", async e => {
+    const btn = e.target.closest(".admin-op");
+    if (!btn) return;
+    const tr = e.target.closest("tr");
+    const id = tr && tr.dataset.id;
+    const rec = exams.find(x => x.id === id);
+    if (!rec) return;
+
+    if (!confirm("删掉这份答卷？\n\n" + (rec.nickname || rec.qq) + "  " + rec.score + " 分")) return;
+
+    btn.disabled = true;
+    try {
+      await api(withToken("/api/exam-results?id=" + encodeURIComponent(id)), { method: "DELETE" });
+      exams = exams.filter(x => x.id !== id);
+      $("exam-count").textContent = "共 " + exams.length + " 条";
+      renderExams();
+    } catch (err) {
+      alert(err.message || "删除失败");
+    } finally {
+      btn.disabled = false;
+    }
+  });
+
+  $("exam-export").addEventListener("click", () => {
+    if (!exams.length) return alert("还没有考核记录可导出");
+    downloadCsv("考核成绩-" + bjToday() + ".csv",
+      ["昵称", "QQ", "分数", "满分", "用时(秒)", "提交时间", "预览", "意见"],
+      exams.map(x => [
+        x.nickname || "", x.qq || "", x.score == null ? "" : x.score,
+        x.total == null ? "" : x.total, x.durationSec || "",
+        fmtLocal(x.submittedAt), x.preview ? "是" : "否", x.feedback || "",
+      ]));
+  });
+
+  /* ============================================================
+     导出工具
+     ============================================================ */
+
+  function bjToday() {
+    const t = new Date(Date.now() + 8 * 3600 * 1000);
+    return t.toISOString().slice(0, 10);
+  }
+
+  /* CSV 加 BOM，否则 Excel 打开中文会乱码 */
+  function downloadCsv(filename, headers, rows) {
+    const cell = v => {
+      const s = String(v == null ? "" : v);
+      return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+    };
+    const text = "\uFEFF" + [headers.map(cell).join(",")]
+      .concat(rows.map(r => r.map(cell).join(",")))
+      .join("\r\n");
+
+    const blob = new Blob([text], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  /* ============================================================
      诊断
      ============================================================ */
 
@@ -386,10 +569,12 @@
      ============================================================ */
 
   async function loadAll() {
-    /* 三块互不依赖，挂了哪块只影响自己 */
+    /* 每块互不依赖，挂了哪块只影响自己 */
     loadStats().catch(err => { $("admin-updated").textContent = err.message; });
+    loadSubs().catch(err => { $("sub-count").textContent = err.message; });
     loadAccounts().catch(err => { $("acct-count").textContent = err.message; });
     loadPosts(false).catch(err => { $("post-count").textContent = err.message; });
+    loadExams().catch(err => { $("exam-count").textContent = err.message; });
     loadDiag().catch(() => {});
   }
 

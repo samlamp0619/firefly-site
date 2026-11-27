@@ -80,6 +80,30 @@
         <div class="admin-week" id="admin-week"></div>
       </section>
 
+      <!-- 投稿（点歌） -->
+      <section class="settings-card glass">
+        <div class="settings-head">
+          <h2>投稿 / 点歌</h2>
+          <span class="settings-sub" id="sub-count">—</span>
+        </div>
+
+        <div class="admin-toolbar">
+          <input type="search" id="sub-search" placeholder="搜歌名 / 原唱 / 昵称" />
+          <button type="button" class="btn btn-ghost admin-mini" id="sub-reload">刷新</button>
+          <button type="button" class="btn btn-ghost admin-mini" id="sub-export">导出 CSV</button>
+        </div>
+
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr><th>时间</th><th>歌曲</th><th>原唱</th><th>投稿人</th><th>操作</th></tr>
+            </thead>
+            <tbody id="sub-tbody"></tbody>
+          </table>
+        </div>
+        <p class="admin-empty" id="sub-empty" hidden>还没有投稿</p>
+      </section>
+
       <!-- 账号 -->
       <section class="settings-card glass">
         <div class="settings-head">
@@ -119,6 +143,30 @@
 
         <div id="post-list" class="admin-post-list"></div>
         <p class="admin-empty" id="post-empty" hidden>还没有帖子</p>
+      </section>
+
+      <!-- 考核记录 -->
+      <section class="settings-card glass">
+        <div class="settings-head">
+          <h2>考核记录</h2>
+          <span class="settings-sub" id="exam-count">—</span>
+        </div>
+
+        <div class="admin-toolbar">
+          <input type="search" id="exam-search" placeholder="搜昵称 / QQ" />
+          <button type="button" class="btn btn-ghost admin-mini" id="exam-reload">刷新</button>
+          <button type="button" class="btn btn-ghost admin-mini" id="exam-export">导出 CSV</button>
+        </div>
+
+        <div class="admin-table-wrap">
+          <table class="admin-table">
+            <thead>
+              <tr><th>昵称</th><th>QQ</th><th>分数</th><th>用时</th><th>提交时间</th><th>操作</th></tr>
+            </thead>
+            <tbody id="exam-tbody"></tbody>
+          </table>
+        </div>
+        <p class="admin-empty" id="exam-empty" hidden>还没有考核记录</p>
       </section>
 
       <!-- 诊断 -->
