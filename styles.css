@@ -3643,3 +3643,56 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 6px; }
 /* .settings-row 是 flex，会把 hidden 属性的 display:none 顶掉。
    和当年 .auth-field 那个坑一样，这里补一条显式规则。 */
 .settings-row[hidden] { display: none !important; }
+
+/* 素材卡片：下载按钮 + 封面提示 */
+.material-hint {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  font-size: 0.68rem;
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(16, 24, 26, 0.55);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  opacity: 0;
+  transform: translateY(4px);
+  transition: opacity 0.22s, transform 0.22s;
+}
+
+.material-card:hover .material-hint {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.material-download {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: auto;
+  padding: 9px 16px;
+  border-radius: 999px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: #10181a;
+  background: linear-gradient(120deg, var(--purple), var(--pink));
+  transition: transform 0.2s, box-shadow 0.2s, filter 0.2s;
+  align-self: flex-start;
+}
+
+.material-download span {
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.material-download:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 18px rgba(46, 196, 182, 0.35);
+  filter: brightness(1.05);
+}
+
+.material-download:active {
+  transform: translateY(0);
+}

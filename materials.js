@@ -15,14 +15,18 @@
   const grid = document.getElementById("material-grid");
   if (!grid) return;
 
+  /* 素材都是自己做的静帧，直接下载原图。
+     file 留空就显示「还没有下载」，填上就出现下载按钮。
+     filename 是下载到本地时的文件名，不写就用 file 的最后一段。 */
   const MATERIALS = [
     {
       title: "譬如我",
       cover: "assets/materials/piruwo.jpg",
+      file: "assets/materials/piruwo.jpg",
+      filename: "譬如我-视频素材.png",
       desc: "1920×1080 · 干净无字幕",
       tags: ["背景", "翻唱用"],
       note: "12-04 发稿",
-      link: "",            // 填上就变成可点；空着显示「还没有下载」
     },
   ];
 
@@ -32,22 +36,37 @@
     ));
   }
 
+  function fileNameOf(m) {
+    if (m.filename) return m.filename;
+    const parts = String(m.file || "").split("/");
+    return parts[parts.length - 1] || "素材";
+  }
+
   function card(m) {
     const tags = (m.tags || []).map(t => "<span>" + esc(t) + "</span>").join("");
+    const hasFile = !!m.file;
+    /* 下载后的文件名：把扩展名对齐到原文件，避免「.png」存成 jpg */
+    const ext = (String(m.file || "").match(/\.(\w+)$/) || [])[1] || "";
+    let dlName = fileNameOf(m);
+    if (ext && !new RegExp("\\." + ext + "$", "i").test(dlName)) {
+      dlName = dlName.replace(/\.\w+$/, "") + "." + ext;
+    }
 
-    const cover = m.link
-      ? '<a class="material-cover" href="' + esc(m.link) + '" target="_blank" rel="noopener noreferrer">'
+    /* 封面点开看大图；没有文件时不可点 */
+    const cover = m.cover
+      ? '<a class="material-cover" href="' + esc(m.cover) + '" target="_blank" rel="noopener noreferrer" title="点开看大图">'
       : '<div class="material-cover is-locked">';
 
     const coverInner =
       '<img src="' + esc(m.cover) + '" alt="' + esc(m.title) + ' 视频素材" loading="lazy" decoding="async" />' +
-      (m.link ? '<span class="material-play" aria-hidden="true">▶</span>' : "") +
-      (m.note ? '<span class="material-note">' + esc(m.note) + "</span>" : "");
+      (m.note ? '<span class="material-note">' + esc(m.note) + "</span>" : "") +
+      (hasFile ? '<span class="material-hint">点开看大图</span>' : "");
 
-    const coverClose = m.link ? "</a>" : "</div>";
+    const coverClose = m.cover ? "</a>" : "</div>";
 
-    const action = m.link
-      ? '<a class="material-link" href="' + esc(m.link) + '" target="_blank" rel="noopener noreferrer">下载 / 播放 →</a>'
+    const action = hasFile
+      ? '<a class="material-download" href="' + esc(m.file) + '" download="' + esc(dlName) + '">' +
+          '<span aria-hidden="true">↓</span> 下载原图</a>'
       : '<span class="material-link is-off">还没有下载</span>';
 
     return '<article class="material-card glass reveal">' +
