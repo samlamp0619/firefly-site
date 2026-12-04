@@ -127,6 +127,49 @@ const SITE_URL = "https://samlamp.top/";
 
 const withCommas = n => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
 
+/* 先看本地 SQLite 有没有数：搬到自建服务器后，访客计数由 /api/count 自己维护，
+ * Vercount 那边早就不涨了，再拿它烤进去会让每次构建都带一个过期的值。
+ * 读不到（EdgeOne 上没有这个文件）再退回 Vercount。 */
+async function readLocalCounter() {
+  const dbPath = process.env.SAMLAMP_DB || "/srv/samlamp/data/blob.db";
+  if (!existsSync(dbPath)) return null;
+  let db = null;
+  try {
+    const { DatabaseSync } = await import("node:sqlite");
+    db = new DatabaseSync(dbPath);
+    const one = k => {
+      const r = db.prepare("SELECT value FROM blobs WHERE store = 'count' AND key = ?").get(k);
+      return r ? Number(r.value) : 0;
+    };
+    const uv = one("meta/site_uv");
+    const pv = one("meta/site_pv");
+    if (!Number.isFinite(uv) || !Number.isFinite(pv) || (uv === 0 && pv === 0)) return null;
+    return { uv, pv };
+  } catch {
+    return null;
+  } finally {
+    try { if (db) db.close(); } catch { /* 已经关了 */ }
+  }
+}
+
+async function fetchVercount() {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 15000);
+  try {
+    const r = await fetch(`${VERCOUNT_READ}?url=${encodeURIComponent(SITE_URL)}`, {
+      signal: ctrl.signal,
+      headers: { Accept: "application/json" },
+    });
+    if (!r.ok) throw new Error("HTTP " + r.status);
+    const j = await r.json();
+    const d = j && j.data;
+    if (!d) throw new Error("返回里没有 data");
+    return { uv: Number(d.site_uv), pv: Number(d.site_pv) };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 async function bakeCounter() {
   const file = join(HERE, "index.html");
   if (!existsSync(file)) return;
@@ -136,23 +179,16 @@ async function bakeCounter() {
     return;
   }
   try {
-    const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 15000);
-    let j;
-    try {
-      const r = await fetch(`${VERCOUNT_READ}?url=${encodeURIComponent(SITE_URL)}`, {
-        signal: ctrl.signal,
-        headers: { Accept: "application/json" },
-      });
-      if (!r.ok) throw new Error("HTTP " + r.status);
-      j = await r.json();
-    } finally {
-      clearTimeout(timer);
+    let uv = NaN, pv = NaN, from = "";
+
+    const local = await readLocalCounter();
+    if (local) {
+      uv = local.uv; pv = local.pv; from = "本地 SQLite";
+    } else {
+      const d = await fetchVercount();
+      uv = d.uv; pv = d.pv; from = "Vercount";
     }
-    const d = j && j.data;
-    if (!d) throw new Error("返回里没有 data");
-    const uv = Number(d.site_uv);
-    const pv = Number(d.site_pv);
+
     if (!Number.isFinite(uv) || !Number.isFinite(pv)) throw new Error("数值无效");
 
     const out = html
@@ -161,7 +197,7 @@ async function bakeCounter() {
     if (out === html) throw new Error("没匹配到统计元素");
 
     writeFileSync(file, out, "utf8");
-    log(`  [OK] 已烤入当前访客数：UV ${uv} / PV ${pv}`);
+    log(`  [OK] 已烤入当前访客数（${from}）：UV ${uv} / PV ${pv}`);
   } catch (e) {
     // 取不到就算了：页面保持「···」，浏览器加载后照样能拿到
     log(`  [警告] 取访客数失败（${e.message}），保留占位符，不影响构建`);
