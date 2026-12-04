@@ -3736,3 +3736,57 @@ html[data-theme="dark"] .site-footer p {
 }
 
 .site-footer p + p { margin-top: 6px; }
+
+/* ============================================================
+   功能关闭时的「暂未开放」页
+   config.js 里把开关关掉后，页面只显示这一屏
+   ============================================================ */
+
+.offline-banner {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(13, 24, 28, 0.06);
+}
+
+.offline-banner[hidden] { display: none; }
+
+.offline-box {
+  width: min(440px, 100%);
+  padding: 36px 30px 30px;
+  border-radius: 20px;
+  text-align: center;
+}
+
+.offline-box h2 {
+  font-family: var(--font-head);
+  font-size: 1.4rem;
+  color: var(--ink);
+  margin-bottom: 12px;
+}
+
+.offline-box p {
+  font-size: 0.9rem;
+  line-height: 1.8;
+  color: var(--ink-soft);
+  margin-bottom: 22px;
+}
+
+.offline-box .btn {
+  display: inline-block;
+}
+
+/* 关闭状态下把页面主体收起来，只留横幅 */
+body.is-offline > main,
+body.is-offline > header,
+body.is-offline > .chat-bg,
+body.is-offline .sid-badge,
+body.is-offline .site-footer {
+  display: none !important;
+}
+
+body.is-offline .offline-banner { display: flex !important; }

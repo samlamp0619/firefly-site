@@ -47,11 +47,18 @@
     <nav class="page-nav" aria-label="站内导航">
       <a href="index.html#schedule">排期</a>
       <a href="index.html#projects">作品</a>
-      <a href="chat.html">对话 →</a>
     </nav>
   </header>
 
-  <main class="comm-main">
+    <div class="offline-banner" id="offline-banner" hidden>
+    <div class="offline-box glass">
+      <h2>社区暂未开放</h2>
+      <p>等公安备案审核通过就回来，到时候会在这里发公告。</p>
+      <a class="btn btn-primary" href="index.html">回首页逛逛 →</a>
+    </div>
+  </div>
+
+<main class="comm-main">
     <div class="comm-card glass">
 
       <!-- 发帖框（登录后才显示） -->
@@ -94,6 +101,7 @@
     </p>
   </footer>
 
+  <script defer src="config.js"></script>
   <script defer src="auth.js"></script>
   <script defer src="community.js"></script>
 </body>

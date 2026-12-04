@@ -15,6 +15,20 @@
 (() => {
   "use strict";
 
+  /* 功能关闭时只显示「暂未开放」，不加载任何数据、不绑定任何事件。
+     开关在 config.js 里，审核通过改一个 false 就恢复了。 */
+  if (window.featureOn && !window.featureOn("community")) {
+    /* 只有这个功能自己的页面才有 offline-banner。
+       首页也会加载本脚本，那里没有 banner，直接跳过，别把首页弄白。 */
+    var offlineBanner = document.getElementById("offline-banner");
+    if (offlineBanner) {
+      document.body.classList.add("is-offline");
+      offlineBanner.hidden = false;
+      return;
+    }
+  }
+
+
   const feedEl = document.getElementById("comm-feed");
   if (!feedEl) return;
 

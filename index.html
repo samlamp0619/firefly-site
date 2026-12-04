@@ -104,20 +104,12 @@
         </li>
 
         <li class="nav-group">
-          <button type="button" class="nav-group-btn" aria-expanded="false">互动 <i aria-hidden="true"></i></button>
-          <ul class="nav-sub">
-            <li><a href="community.html">社区</a></li>
-            <li><a href="chat.html">在线对话</a></li>
-            <li><a href="#survey">歌曲投稿</a></li>
-          </ul>
-        </li>
-
-        <li class="nav-group">
           <button type="button" class="nav-group-btn" aria-expanded="false">更多 <i aria-hidden="true"></i></button>
           <ul class="nav-sub">
             <li><a href="#about">关于我</a></li>
             <li><a href="#notice">公告</a></li>
             <li><a href="#resources">资源</a></li>
+            <li><a href="#survey">歌曲投稿</a></li>
             <li><a href="#contact">联系我</a></li>
           </ul>
         </li>
@@ -175,15 +167,6 @@
             <div class="notice-body">
               <h3>歌曲投稿开放中</h3>
               <p>欢迎在下方「歌曲投稿收集」提交～排期会更新到上面的发稿计划，具体以 B 站实际发布为准。</p>
-            </div>
-          </article>
-
-          <article class="notice-card glass reveal">
-            <div class="notice-icon">💬</div>
-            <div class="notice-body">
-              <h3>在线对话</h3>
-              <p>站内 bot 随时可以聊天。登录后每天 15 条，认证用户可以聊更多。</p>
-              <a class="btn btn-primary notice-btn" href="chat.html">去聊天 →</a>
             </div>
           </article>
         </div>
@@ -324,18 +307,6 @@
       </div>
     </section>
 
-    <!-- ============ 社区（主页只放预览，完整内容在 community.html） ============ -->
-    <section id="community" class="section">
-      <div class="container">
-        <h2 class="section-title reveal">社区 <span class="deco">✦</span></h2>
-
-        <div class="comm-card glass reveal">
-          <p class="comm-preview-tip">近期大家聊得最多的几条～</p>
-          <div class="comm-feed" id="comm-feed" data-preview="3"></div>
-        </div>
-      </div>
-    </section>
-
     <!-- ============ 联系方式 ============ -->
     <section id="contact" class="section">
       <div class="container">
@@ -437,6 +408,7 @@
   <!-- 全部用 defer：顺序仍然保证，但下载变成并行，不再互相排队。
        文件名里的哈希由 build.mjs 在 EdgeOne 构建时加上，
        这样没改动的文件能吃到一年的浏览器缓存。 -->
+  <script defer src="config.js"></script>
   <script defer src="bg-realtime.js"></script>
   <script defer src="videos.js"></script>
   <script defer src="projects.js"></script>
