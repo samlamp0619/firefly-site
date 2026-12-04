@@ -174,7 +174,7 @@ async function bakeCounter() {
   const file = join(HERE, "index.html");
   if (!existsSync(file)) return;
   const html = readFileSync(file, "utf8");
-  if (!html.includes('id="vercount_value_site_uv"')) {
+  if (!html.includes('id="vercount_value_site_uv"') || !html.includes('id="vercount_value_site_pv"')) {
     log("  [跳过] 页面里没有统计元素");
     return;
   }
@@ -199,7 +199,12 @@ async function bakeCounter() {
     const out = html
       .replace(/(<b[^>]*\bid="vercount_value_site_uv"[^>]*>)[^<]*(<\/b>)/, `$1${withCommas(uv)}$2`)
       .replace(/(<b[^>]*\bid="vercount_value_site_pv"[^>]*>)[^<]*(<\/b>)/, `$1${withCommas(pv)}$2`);
-    if (out === html) throw new Error("没匹配到统计元素");
+    if (out === html) {
+      /* 替换前后一样，说明 HTML 里本来就是这两个数（上次构建烤过，没变），
+         不是正则失配。以前这里报「没匹配到统计元素」，每次值不变就误报一次。 */
+      log(`  [OK] 访客数没变化（${from}）：UV ${uv} / PV ${pv}`);
+      return;
+    }
 
     writeFileSync(file, out, "utf8");
     log(`  [OK] 已烤入当前访客数（${from}）：UV ${uv} / PV ${pv}`);
