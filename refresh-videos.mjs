@@ -41,21 +41,40 @@ const MIXIN_TAB = [
 
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 
-async function httpJson(url, retries = 3) {
+/* 访客标识。B 站对机房 IP（云服务器）的风控比家宽严得多：
+ * 不带 Cookie 直接请求 view / space 接口会回 -412 或 -352。
+ * 先调 spi 接口要一个 buvid3/buvid4（不需要登录），后续请求带上，
+ * 就能正常拿到数据——实测合集接口至此完全可用。 */
+let COOKIE = "";
+
+async function bootstrapCookie() {
+  try {
+    const d = await httpJson("https://api.bilibili.com/x/frontend/finger/spi", 2, true);
+    const b3 = (d.data || {}).b_3 || "";
+    const b4 = (d.data || {}).b_4 || "";
+    if (!b3) throw new Error("spi 没返回 b_3");
+    COOKIE = "buvid3=" + b3 + (b4 ? "; buvid4=" + b4 : "");
+    return true;
+  } catch (e) {
+    console.log("[WARN] 拿访客标识失败：" + e.message);
+    return false;
+  }
+}
+
+async function httpJson(url, retries = 3, noCookie = false) {
   let last = "";
   for (let i = 0; i < retries; i++) {
     try {
       const ctrl = new AbortController();
       const t = setTimeout(() => ctrl.abort(), 25000);
-      const r = await fetch(url, {
-        signal: ctrl.signal,
-        headers: {
-          "User-Agent": UA,
-          "Referer": "https://space.bilibili.com/" + MID,
-          "Accept": "application/json, text/plain, */*",
-          "Accept-Language": "zh-CN,zh;q=0.9",
-        },
-      });
+      const headers = {
+        "User-Agent": UA,
+        "Referer": "https://space.bilibili.com/" + MID,
+        "Accept": "application/json, text/plain, */*",
+        "Accept-Language": "zh-CN,zh;q=0.9",
+      };
+      if (COOKIE && !noCookie) headers.Cookie = COOKIE;
+      const r = await fetch(url, { signal: ctrl.signal, headers });
       clearTimeout(t);
       return await r.json();
     } catch (e) {
@@ -121,7 +140,9 @@ function encWbi(params, imgKey, subKey) {
 async function fetchSpaceVideos() {
   const [imgKey, subKey] = await getWbiKeys();
   const qs = encWbi({ mid: MID, ps: 50, pn: 1, order: "pubdate", platform: "web" }, imgKey, subKey);
-  const d = await httpJson("https://api.bilibili.com/x/space/wbi/arc/search?" + qs);
+  /* 云服务器 IP 上这个接口十次有九次回 -352 风控，只试一次就走：
+     多试除了加重风控没有任何好处，合集那边本来就能拿到全部投稿。 */
+  const d = await httpJson("https://api.bilibili.com/x/space/wbi/arc/search?" + qs, 1);
   if (d.code !== 0) throw new Error(`空间接口返回 code=${d.code} ${d.message || ""}`);
   const vlist = ((d.data || {}).list || {}).vlist || [];
   return vlist.map(v => ({
@@ -187,6 +208,10 @@ async function main() {
               (typeof fetch === "function" ? "可用" : "不可用（需要 Node 18+）"));
   console.log("=".repeat(52));
 
+  /* 先要访客标识，不然后面每个接口都会被风控挡回来 */
+  const gotCookie = await bootstrapCookie();
+  console.log(gotCookie ? "[OK]   访客标识就绪" : "[WARN] 没有访客标识，大概率会被风控");
+
   let seasonVideos = [], seasonSections = {}, seasonTitle = "", seasonTotal = 0;
   try {
     const s = await fetchSeasonVideos();
@@ -196,6 +221,9 @@ async function main() {
   } catch (e) {
     console.log("[WARN] 合集读取失败：" + e.message);
   }
+
+  /* 两个接口之间停一下，连着打更容易触发 -352 */
+  if (seasonVideos.length) await sleep(2000);
 
   let spaceVideos = [];
   try {
@@ -248,7 +276,8 @@ async function main() {
   merged.sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : (a.bvid < b.bvid ? 1 : -1)));
   merged = merged.slice(0, MAX_VIDEOS);
 
-  const followers = await fetchFollowers();
+  /* 粉丝数取不到就沿用上次的，别拿 0 把原来正确的数字盖掉 */
+  const followers = (await fetchFollowers()) || (existing && existing.followers) || 0;
 
   const payload = {
     updated: nowStr(),
