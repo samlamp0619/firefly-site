@@ -3696,3 +3696,43 @@ input[type="color"]::-webkit-color-swatch { border: 0; border-radius: 6px; }
 .material-download:active {
   transform: translateY(0);
 }
+
+/* 页脚备案号：第二行，字号小一点，链接跟主题色走 */
+.footer-beian {
+  margin-top: 6px;
+  font-size: 0.8rem;
+}
+
+.footer-beian a {
+  color: var(--ink-soft);
+  transition: color 0.2s;
+}
+
+.footer-beian a:hover {
+  color: var(--purple);
+  text-decoration: underline;
+}
+
+/* 二级页面的页脚不要贴着页面底部太紧 */
+.comm-page .site-footer,
+.chat-page .site-footer,
+.settings-page .site-footer {
+  padding: 28px 16px 34px;
+}
+
+/* 页脚在背景图上容易看不清，尤其备案号这种必须可读的。
+   给每行加一层薄底板，深浅色各一套。 */
+.site-footer p {
+  display: inline-block;
+  padding: 4px 14px;
+  border-radius: 999px;
+  background: rgba(253, 250, 255, 0.75);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+
+html[data-theme="dark"] .site-footer p {
+  background: rgba(13, 24, 28, 0.62);
+}
+
+.site-footer p + p { margin-top: 6px; }
