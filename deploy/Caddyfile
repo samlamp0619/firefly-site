@@ -1,0 +1,49 @@
+{
+	admin 127.0.0.1:2019
+	email admin@samlamp.top
+}
+
+# samlamp.top 与 www 共用一份配置，Caddy 自动为两个名字各签一张证书
+samlamp.top, www.samlamp.top {
+	encode zstd gzip
+
+	root * /srv/samlamp/app
+
+	# 接口转给本机 Node，别缓存
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3000 {
+			header_up X-Real-IP {remote_host}
+		}
+	}
+
+	# 静态文件；/settings 这种没扩展名的自动找 settings.html
+	handle {
+		try_files {path} {path}.html {path}/index.html
+		file_server
+	}
+
+	header {
+		X-Content-Type-Options nosniff
+		Referrer-Policy strict-origin-when-cross-origin
+		X-Frame-Options SAMEORIGIN
+		-Server
+	}
+
+	# build.mjs 生成的带哈希资源：浏览器一年不用再问
+	@hashed path_regexp hash \.[0-9a-f]{8}\.(js|css)$
+	header @hashed Cache-Control "public, max-age=31536000, immutable"
+
+	header /api/* Cache-Control "no-store"
+
+	# HTML 每次回源确认，改版立刻生效
+	@page path *.html /
+	header @page Cache-Control "no-cache"
+
+	log {
+		output file /var/log/caddy/samlamp.log {
+			roll_size 20mb
+			roll_keep 5
+		}
+		format console
+	}
+}

@@ -1,0 +1,27 @@
+[Unit]
+Description=Samlamp site backend (Node + SQLite)
+Documentation=https://samlamp.top
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory=/srv/samlamp/app
+# Node 22 的 node:sqlite 还要开开关，Node 24 起默认启用
+ExecStart=/usr/bin/env node --experimental-sqlite --no-warnings server/app.mjs
+Restart=always
+RestartSec=3
+Environment=NODE_ENV=production
+Environment=PORT=3000
+Environment=HOST=127.0.0.1
+Environment=SAMLAMP_DB=/srv/samlamp/data/blob.db
+
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=samlamp
+
+LimitNOFILE=65535
+
+[Install]
+WantedBy=multi-user.target
