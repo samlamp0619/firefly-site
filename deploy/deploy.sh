@@ -62,6 +62,7 @@ systemctl is-active --quiet caddy && echo "    caddy: active" || {
 
 echo "═══ 5/6  每日备份"
 install -m 755 deploy/backup.sh /usr/local/bin/samlamp-backup
+install -m 644 deploy/backup.mjs /usr/local/bin/samlamp-backup.mjs
 mkdir -p /srv/samlamp/backup
 chmod 700 /srv/samlamp/backup
 printf '%s\n' \
