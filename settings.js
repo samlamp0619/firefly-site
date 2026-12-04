@@ -306,7 +306,6 @@
   const MODE_KEY = "bg-mode";
   const COLOR_KEY = "bg-color";
   const INDEX_KEY = "bg-index";
-  const DEFAULT_COLOR = "#0d181c";
 
   /* 设置页能拿到的图池：实时图 + 「换一批」拉到的那批。
      本地兜底图在 main.js 里，设置页不加载它，所以这里只给实时图。 */
@@ -344,12 +343,17 @@
   }
 
   function bgModeNow() {
-    return ls(MODE_KEY) === "solid" ? "solid" : "image";
+    /* 默认纯色：没存过、存了脏值，都按纯色算。
+       只有用户明确选过「图片」才加载背景图 —— 实时图里有 Pixiv 来的，
+       没人审过，默认不该冒这个险。 */
+    return ls(MODE_KEY) === "image" ? "image" : "solid";
   }
 
   function bgColorNow() {
     const c = ls(COLOR_KEY) || "";
-    return /^#[0-9a-f]{6}$/i.test(c) ? c : DEFAULT_COLOR;
+    if (/^#[0-9a-f]{6}$/i.test(c)) return c;
+    /* 没自定义时跟首页保持一致：按当前主题给底色 */
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "#0d181c" : "#eafaf5";
   }
 
   /* ---------- 渲染 ---------- */
@@ -385,6 +389,11 @@
   function renderCount() {
     const el = $("bg-pcount");
     if (!el) return;
+    /* 纯色模式没有「第几张」，显示「纯色」比「1 / 8」诚实 */
+    if (bgModeNow() === "solid") {
+      el.textContent = "纯色";
+      return;
+    }
     el.textContent = pool.length ? (currentIndex() + 1) + " / " + pool.length : "— / —";
   }
 
@@ -433,6 +442,7 @@
     renderPreview();
     renderCount();
     syncPlayer();
+    renderCredit();
   }
 
   /* ---------- 交互 ---------- */
@@ -503,7 +513,7 @@
       const ago = when ? Math.max(0, Math.round((Date.now() - when.getTime()) / 60000)) : null;
       el.textContent = "实时图 " + pool.items.length + " 张" + (ago === null ? "" : "（" + (ago < 1 ? "刚刚" : ago + " 分钟前") + "）");
     } else {
-      el.textContent = "还在用本地图";
+      el.textContent = bgModeNow() === "solid" ? "纯色模式，没有图" : "还在用本地图";
     }
   }
 

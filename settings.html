@@ -144,23 +144,23 @@
       <div class="settings-row">
         <div class="settings-row-text">
           <b>背景来源</b>
-          <span>纯色模式不加载图片，省流量也快</span>
+          <span>默认纯色，不加载图片。「图片」里的实时图来自 Pixiv，没逐张审过</span>
         </div>
         <div class="seg" id="bg-mode-seg" role="group" aria-label="背景来源">
           <button type="button" data-bg-mode="image">图片</button>
-          <button type="button" data-bg-mode="solid">纯色</button>
+          <button type="button" data-bg-mode="solid" class="is-active">纯色</button>
         </div>
       </div>
 
       <!-- 调色盘：只在纯色模式下出现 -->
-      <div class="settings-row" id="bg-color-row" hidden>
+      <div class="settings-row" id="bg-color-row">
         <div class="settings-row-text">
           <b>背景颜色</b>
           <span>点色块挑一个，右边是十六进制值</span>
         </div>
         <div class="bg-color-wrap">
           <input type="color" id="bg-color" value="#0d181c" aria-label="背景颜色" />
-          <code id="bg-color-hex">#0d181c</code>
+          <code id="bg-color-hex">#0D181C</code>
         </div>
       </div>
 
@@ -187,7 +187,7 @@
       <div class="settings-row">
         <div class="settings-row-text">
           <b>换一批</b>
-          <span>从 Pixiv 镜像实时拉取新的流萤图</span>
+          <span>从 Pixiv 镜像拉新的流萤图，拉完记得自己过一眼</span>
         </div>
         <button type="button" class="btn btn-primary settings-btn" id="bg-refresh">换一批</button>
       </div>

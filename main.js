@@ -45,17 +45,29 @@
   let rotate = true;
   try { rotate = localStorage.getItem("bg-rotate") !== "0"; } catch {}
 
-  /* 设置页里的背景选项：图片 / 纯色、纯色值、从第几张开始 */
-  let bgMode = "image";
-  let bgColor = "#0d181c";
+  /* 设置页里的背景选项：图片 / 纯色、纯色值、从第几张开始
+   *
+   * 默认走纯色，不加载任何图片。
+   * 原因不只是省流量——背景图有一路是从 Pixiv 镜像实时拉的，
+   * 那些图没人审过，碰上 R18 就是事故。纯色是唯一能保证的内容安全默认值。
+   * 想看图的可以在设置页自己切回来，那是本人明确的选择。 */
+  let bgMode = "solid";
+  let bgColor = "";
   let startIndex = 0;
   try {
-    bgMode = localStorage.getItem("bg-mode") === "solid" ? "solid" : "image";
+    /* 只有明确存了 "image" 才走图片；没存过、存了脏值，一律纯色 */
+    bgMode = localStorage.getItem("bg-mode") === "image" ? "image" : "solid";
     const c = localStorage.getItem("bg-color") || "";
     if (/^#[0-9a-f]{6}$/i.test(c)) bgColor = c;
     const i = Number(localStorage.getItem("bg-index"));
     if (Number.isFinite(i) && i >= 0) startIndex = Math.floor(i);
   } catch {}
+
+  /* 没自定义过颜色时按主题给个协调的底色，别让浅色页面配个黑底 */
+  function themeSolidColor() {
+    return document.documentElement.getAttribute("data-theme") === "dark" ? "#0d181c" : "#eafaf5";
+  }
+  if (!bgColor) bgColor = themeSolidColor();
 
   const rtToggle = document.getElementById("rt-only");
   if (rtToggle) rtToggle.checked = rtOnly;
@@ -149,11 +161,13 @@
     loadToken++;                            // 作废在途回调
     if (timer) { clearInterval(timer); timer = null; }
 
-    /* 纯色模式：不读图，整个轮播层涂成用户选的颜色 */
+    /* 纯色模式：不读图，整个轮播层涂成用户选的颜色。
+       必须加 .ready —— #bg-carousel 默认 opacity:0，不亮出来就只能看见
+       body 的渐变底，等于纯色设置白设。 */
     if (bgMode === "solid") {
-      carousel.classList.remove("ready");
       layers.forEach(l => { l.classList.remove("active", "kb"); l.style.backgroundImage = ""; });
       carousel.style.backgroundColor = bgColor;
+      carousel.classList.add("ready");
       if (creditEl) creditEl.textContent = "纯色背景 " + bgColor.toUpperCase();
       return;
     }
@@ -452,6 +466,15 @@
       const meta = document.querySelector('meta[name="theme-color"]');
       if (meta) meta.setAttribute("content", theme === "dark" ? "#0d181c" : "#fdf2ff");
       if (remember) { try { localStorage.setItem("theme", theme); } catch {} }
+
+      /* 纯色模式下，如果用户没自己挑过颜色，底色跟着主题走 ——
+         否则浅色页面配一块深色底，看着像加载失败。 */
+      let custom = "";
+      try { custom = localStorage.getItem("bg-color") || ""; } catch {}
+      if (!custom && bgMode === "solid") {
+        bgColor = themeSolidColor();
+        restartCarousel();
+      }
     }
 
     // 与 <head> 里的内联脚本保持一致（它已经定过 data-theme 了）
