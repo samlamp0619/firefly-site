@@ -27,11 +27,22 @@ if [ ! -d "$APP/.git" ]; then
 	git clone "$REPO" "$APP"
 fi
 cd "$APP"
+
+# 拉代码会把 deploy.sh 自己也换掉，可 Bash 已经把旧内容读进内存了。
+# 记一下前后指纹，变了就带着新版本重新跑一次，省得手动执行两遍。
+SELF_BEFORE=$(md5sum "$APP/deploy/deploy.sh" 2>/dev/null | cut -d' ' -f1 || true)
+
 git fetch origin --quiet
 git reset --hard origin/main >/dev/null
 # 清掉上次构建留下的哈希文件，否则会越攒越多
 git clean -fdx >/dev/null
 echo "    $(git log --oneline -1)"
+
+SELF_AFTER=$(md5sum "$APP/deploy/deploy.sh" 2>/dev/null | cut -d' ' -f1 || true)
+if [ -n "$SELF_BEFORE" ] && [ -n "$SELF_AFTER" ] && [ "$SELF_BEFORE" != "$SELF_AFTER" ] && [ -z "${DEPLOY_REEXEC:-}" ]; then
+	echo "    部署脚本自己有更新，用新版本重跑一遍"
+	DEPLOY_REEXEC=1 exec bash "$APP/deploy/deploy.sh" "$@"
+fi
 
 echo "═══ 2/6  构建"
 node build.mjs 2>&1 | tail -5
