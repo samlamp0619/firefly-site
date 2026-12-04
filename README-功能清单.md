@@ -1,7 +1,7 @@
 # 站点功能清单
 
-> 最后更新：2026-11-28
-> 线上：https://samlamp.top
+> 最后更新：2026-12-04
+> 线上：https://samlamp.top（阿里云 ECS + Caddy + SQLite）
 
 ---
 
@@ -235,19 +235,46 @@ GET /api/admin-stats     后台概览（令牌）
 ## 十二、技术架构
 
 ```
-静态页面 + 前端脚本      EdgeOne Pages（全球 CDN，境外节点，免备案）
-Edge Functions          19 个接口，跑在同一平台
-存储                     EdgeOne Blob，5 个命名空间
-                        用户 / 社区 / 聊天 / 投稿 / 考试
+静态页面 + 前端脚本      Caddy 直接发 /srv/samlamp/app 里的文件
+接口                    19 个，Node 跑在 127.0.0.1:3000
+存储                    SQLite（/srv/samlamp/data/blob.db）
+                        用户 / 社区 / 聊天 / 投稿 / 考试 / 计数
+HTTPS                   Caddy 自动向 Let's Encrypt 申请并续期
 聊天 bot                 家里电脑的 AstrBot + 轮询桥接脚本
+服务器                   阿里云 ECS 8.153.177.97（2核2G/3M/40G，Ubuntu 26.04）
 ```
 
-**已备好但未启用**：`server/` 目录里有一套 Node + SQLite 的自建后端，
-和 Edge Functions 共用同一份业务代码，等阿里云 ECS 备案通过后随时可切。
+一台机器跑三个东西：Caddy（80/443，静态 + 反代）、Node 后端（127.0.0.1:3000）、
+SQLite（文件，没有独立进程）。都是 systemd 托管，开机自启、崩了自动拉。
+
+`edge-functions/api/` 里那 19 个文件一个字没改——`server/resolve-hook.mjs`
+把 `import { getStore } from "@edgeone/pages-blob"` 重定向到 `server/store.js`
+（SQLite 版），所以同一份业务代码既能跑在 EdgeOne 上，也能跑在自己服务器上。
+
+部署和运维细节见 [`deploy/README.md`](deploy/README.md)。
+
+**改动上线**：推到 GitHub → 服务器上跑 `bash /srv/samlamp/app/deploy/deploy.sh`。
 
 ---
 
-## 十三、本地工具（tools/）
+## 十三、从 EdgeOne 迁移（2026-12-04）
+
+原来在 EdgeOne Pages（境外节点，走 CDN），ICP 备案下来后搬到阿里云 ECS。
+数据是一条条从 Blob 导出来灌进 SQLite 的：
+
+```
+users 22 条 / community 13 条 / chat 40 条 / submissions 3 条 / exam 31 条
+```
+
+3 个账号原样保留：SID 00001 `samlamp`（黄 V）、00002 `流萤_辅助测试`、00003 `那维莱特`。
+SID 计数器也接回 3，下一个注册的是 00004。
+
+访客计数的起点接到了 Vercount 的读数（288 UV / 576 PV），所以首页数字是连续的，
+没有从 0 重新数。
+
+---
+
+## 十四、本地工具（tools/）
 
 | 脚本 | 作用 |
 |---|---|
@@ -265,7 +292,7 @@ Edge Functions          19 个接口，跑在同一平台
 
 ---
 
-## 十四、设计
+## 十五、设计
 
 - 青绿色主题（`--purple` / `--pink`），深色为默认
 - 樱花 + 萤火虫粒子背景
@@ -276,12 +303,13 @@ Edge Functions          19 个接口，跑在同一平台
 
 ---
 
-## 十五、待办 / 已知问题
+## 十六、待办 / 已知问题
 
 | 项 | 状态 |
 |---|---|
-| 阿里云 ECS 备案 | 进行中，备案通过后切自建后端 |
+| 公安备案 | 已提交，审核中；社区和 AI 对话等通过后再开 |
 | 视频素材下载链接 | 还空着，等上传网盘或 B站 |
-| `count.js` 访客计数 | 需要绑定 KV 才能用，当前走 Vercount 兜底 |
 | 投稿 / 考核列表 | 并行读后仍需 2~8 秒，记录上百时要改成汇总文件 |
 | `exam.html` | 已下架，保留备用 |
+| 后台令牌写死在代码里 | 目前 4 个文件各存一份 sha256，想改成环境变量 |
+| 单机无冗余 | ECS 只有一台，靠每日 SQLite 备份兜底，没做异地容灾 |
