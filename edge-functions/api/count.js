@@ -21,6 +21,8 @@
  * ============================================================
  */
 
+import { getStore } from "@edgeone/pages-blob";
+
 const KEY_PV = "site_pv";
 const KEY_UV = "site_uv";
 
@@ -74,14 +76,6 @@ export function onRequestOptions() {
 }
 
 export async function onRequest(context) {
-  const kv = pickKV(context.env);
-  if (!kv) {
-    return json({
-      error: "KV 未绑定",
-      hint: "控制台 → 项目 → KV 存储 → 绑定命名空间，变量名建议用 VISITS",
-    }, 503);
-  }
-
   let isNewUv = false;
   if (context.request.method === "POST") {
     try {
@@ -92,14 +86,42 @@ export async function onRequest(context) {
     }
   }
 
-  const pv = num(await kv.get(KEY_PV)) + 1;
-  await kv.put(KEY_PV, String(pv));
+  /* 路线 1：EdgeOne 上绑了 KV 就用 KV */
+  const kv = pickKV(context.env);
+  if (kv) {
+    const pv = num(await kv.get(KEY_PV)) + 1;
+    await kv.put(KEY_PV, String(pv));
 
-  let uv = num(await kv.get(KEY_UV));
-  if (isNewUv) {
-    uv += 1;
-    await kv.put(KEY_UV, String(uv));
+    let uv = num(await kv.get(KEY_UV));
+    if (isNewUv) {
+      uv += 1;
+      await kv.put(KEY_UV, String(uv));
+    }
+
+    return json({ site_pv: pv, site_uv: uv, source: "kv" });
   }
 
-  return json({ site_pv: pv, site_uv: uv, source: "self" });
+  /* 路线 2：自建服务器没有 KV，落到 SQLite。
+     store.bump() 是 server/store.js 加的原子自增——「读出来 +1 再写回去」
+     在并发下会丢计数，一条 UPSERT 才是对的。 */
+  try {
+    const store = getStore("count");
+    if (typeof store.bump === "function") {
+      const pv = await store.bump("meta/site_pv", 1);
+      let uv;
+      if (isNewUv) {
+        uv = await store.bump("meta/site_uv", 1);
+      } else {
+        uv = num(await store.get("meta/site_uv"));
+      }
+      return json({ site_pv: pv, site_uv: uv, source: "sqlite" });
+    }
+  } catch (e) {
+    return json({ error: "计数器出错", detail: String(e && e.message ? e.message : e).slice(0, 200) }, 500);
+  }
+
+  return json({
+    error: "没有可用的计数器",
+    hint: "EdgeOne 上需要绑定 KV；自建服务器上需要 server/store.js",
+  }, 503);
 }

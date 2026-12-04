@@ -39,6 +39,18 @@ samlamp.top, www.samlamp.top {
 	@page path *.html /
 	header @page Cache-Control "no-cache"
 
+	# 找不到页面时给自定义 404，而不是 Caddy 那句纯文本
+	handle_errors {
+		@notfound expression {err.status_code} == 404
+		handle @notfound {
+			rewrite * /404.html
+			file_server
+		}
+		handle {
+			respond "服务器开小差了（{err.status_code}）" {err.status_code}
+		}
+	}
+
 	log {
 		output file /var/log/caddy/samlamp.log {
 			roll_size 20mb

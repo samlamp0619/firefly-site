@@ -59,6 +59,13 @@ const SQL = {
   list: db.prepare("SELECT key FROM blobs WHERE store = ? AND key LIKE ? ORDER BY key"),
   listAll: db.prepare("SELECT key FROM blobs WHERE store = ? ORDER BY key"),
   count: db.prepare("SELECT COUNT(*) AS n FROM blobs WHERE store = ? AND key LIKE ?"),
+  /* 原子自增：读+改+写合成一条 SQL，并发下也不会丢计数 */
+  bump: db.prepare(`
+    INSERT INTO blobs (store, key, value, updated) VALUES (?, ?, ?, ?)
+    ON CONFLICT (store, key) DO UPDATE SET
+      value = CAST(CAST(COALESCE(blobs.value, '0') AS INTEGER) + CAST(excluded.value AS INTEGER) AS TEXT),
+      updated = excluded.updated
+  `),
 };
 
 /* LIKE 里的 % 和 _ 要转义，否则 key 里有下划线会误匹配 */
@@ -128,6 +135,17 @@ export function getStore(name) {
     async count(prefix = "") {
       const row = SQL.count.get(store, likeEscape(prefix) + "%");
       return Number(row && row.n) || 0;
+    },
+
+    /**
+     * 也不是 EdgeOne 的 API：原子自增，返回加完之后的值。
+     * 访客计数用得上——原来那套「读出来 +1 再写回去」在并发下会丢数字。
+     * EdgeOne 的 Blob 实现没有这个方法，调用方要自己判一下。
+     */
+    async bump(key, delta = 1) {
+      SQL.bump.run(store, String(key), String(Math.trunc(delta)), Date.now());
+      const row = SQL.get.get(store, String(key));
+      return Number(row && row.value) || 0;
     },
   };
 }

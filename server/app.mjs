@@ -53,6 +53,8 @@ async function loadRoutes() {
         POST: mod.onRequestPost,
         DELETE: mod.onRequestDelete,
         PUT: mod.onRequestPut,
+        /* 有的接口（比如 count.js）只导出 onRequest，不区分方法 */
+        ANY: mod.onRequest,
       });
     } catch (e) {
       console.error(`[路由加载失败] ${f}:`, e.message);
@@ -124,7 +126,9 @@ async function handle(req, res) {
   }
 
   const handler = routes.get(path);
-  if (!handler || !handler[req.method]) {
+  /* 优先用精确方法，没有再落到 onRequest 兜底 */
+  const fn = handler && (handler[req.method] || handler.ANY);
+  if (!fn) {
     res.writeHead(404, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: false, error: "接口不存在", path, method: req.method }));
     return;
@@ -146,7 +150,7 @@ async function handle(req, res) {
       body: bodyBuf && bodyBuf.length ? bodyBuf : undefined,
     });
 
-    const response = await handler[req.method]({
+    const response = await fn({
       request,
       env: process.env,
       params: {},
