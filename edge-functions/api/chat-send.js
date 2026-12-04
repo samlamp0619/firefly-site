@@ -16,6 +16,12 @@ const MAX_TEXT = 500;
 const DAILY_NORMAL = 15;
 const DAILY_VERIFIED = 300;
 
+/* 上下文窗口：同一个 session 攒够这么多条就换一个。
+ * AstrBot 是按 sessionId 记上下文的，换 id 就等于「重新开始聊」，
+ * 模型不用把几十轮历史一起塞进 prompt，token 消耗和延迟都能压住。
+ * 40 条约等于 20 轮对话，足够让 bot 记得刚才在聊什么。 */
+const CTX_MAX = 40;
+
 const enc = new TextEncoder();
 
 function json(obj, status = 200) {
@@ -149,17 +155,38 @@ export async function onRequestPost(context) {
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   const now = Date.now();
 
+  /* 上下文轮次：跨天不清零，按条数算——「聊得够多了就重置」才对。
+     读一次 ctx 记录，写回合并进下面的 Promise.all，不多花一次往返。 */
+  const ctxKey = "ctx/" + me.uid + ".json";
+  const ctxRec = await store.get(ctxKey, { type: "json", consistency: "strong" });
+  let ctxRound = Math.max(1, Number(ctxRec && ctxRec.round) || 1);
+  let ctxCount = (Number(ctxRec && ctxRec.count) || 0) + 1;
+  if (ctxCount > CTX_MAX) {
+    ctxRound += 1;
+    ctxCount = 1;
+  }
+
   await Promise.all([
     store.setJSON("queue/" + now + "-" + id + ".json", {
       id, ts: now, text,
       regId: me.uid, sid: me.sid || "", name: me.name || "",
-      /* 每个用户一个固定 session，让 AstrBot 记住上下文 */
-      sessionId: "web-" + me.uid,
+      /* sessionId 带上轮次：AstrBot 看到新 id 就当新对话，
+         不会把上一轮攒的几十条历史继续往上堆 */
+      sessionId: "web-" + me.uid + "-r" + ctxRound,
     }),
     store.setJSON(quotaKey, { count: used + 1, day, updatedAt: new Date(now).toISOString() }),
+    store.setJSON(ctxKey, {
+      round: ctxRound, count: ctxCount,
+      updatedAt: new Date(now).toISOString(),
+    }),
   ]);
 
-  return json({ ok: true, id, remaining: limit - used - 1, limit, verified });
+  return json({
+    ok: true, id,
+    remaining: limit - used - 1, limit, verified,
+    /* 刚刚换过窗口时告诉前端一声，好让用户知道 bot 会「忘掉」前面的内容 */
+    ctxReset: ctxCount === 1 && ctxRound > 1,
+  });
 }
 
 export async function onRequestGet() {

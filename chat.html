@@ -61,7 +61,10 @@
 
       <div class="chat-head">
         <span class="chat-status" id="chat-status">正在连接…</span>
-        <span class="chat-quota" id="chat-quota"></span>
+        <div class="chat-head-right">
+          <span class="chat-quota" id="chat-quota"></span>
+          <button type="button" class="chat-tool" id="chat-export" title="把当前对话存成 Markdown 文件">导出记录</button>
+        </div>
       </div>
 
       <div class="chat-log" id="chat-log" aria-live="polite"></div>

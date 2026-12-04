@@ -2658,6 +2658,28 @@ html[data-theme="dark"] .chat-bg {
 .chat-status.is-err { color: #e2565a; }
 .chat-quota { color: var(--ink-soft); font-variant-numeric: tabular-nums; }
 
+/* 头部右侧：配额 + 导出按钮 */
+.chat-head-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.chat-tool {
+  font: inherit;
+  font-size: 0.72rem;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  background: transparent;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.chat-tool:hover { color: var(--purple); border-color: var(--purple); }
+.chat-tool:disabled { opacity: 0.4; cursor: not-allowed; }
+
 /* 对话区 */
 .chat-log {
   flex: 1;

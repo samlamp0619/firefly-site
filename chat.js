@@ -35,6 +35,7 @@
     loginLink: document.getElementById("chat-login-link"),
     quota: document.getElementById("chat-quota"),
     status: document.getElementById("chat-status"),
+    exportBtn: document.getElementById("chat-export"),
   };
 
   const POLL_MS = 1200;
@@ -165,6 +166,12 @@
         el.quota.textContent = "今天还能聊 " + r.remaining + " 条";
       }
 
+      /* 服务端刚换了上下文窗口：这条开始 bot 就记不得之前聊过什么了，
+         明说一句，免得以为是 bot 变笨了。 */
+      if (r.ctxReset) {
+        push("bot", "（聊了不少了，顺手开了一段新的。上一段的上下文不再带上，能省点额度。）", { tag: "提示" });
+      }
+
       const ans = await waitForAnswer(r.id);
       holder.remove();
 
@@ -191,6 +198,55 @@
       el.input.focus();
     }
   });
+
+  /* ---------- 导出对话 ---------- */
+
+  /* 只导出这台设备上 localStorage 里存的那份（最多 200 条）。
+     服务端没有完整对话存档——AstrBot 那边记的是它的会话上下文，不是给人看的记录。 */
+  function exportHistory() {
+    if (!history.length) {
+      setStatus("还没聊过，没东西可导", "err");
+      setTimeout(() => setStatus("在线"), 2600);
+      return;
+    }
+
+    const who = r => (r === "me" ? "我" : "流萤");
+    const body = history.map(m => {
+      const tag = m.tag ? "（" + m.tag + "）" : "";
+      return "**" + m.time + " · " + who(m.role) + tag + "**\n\n" + m.text;
+    }).join("\n\n");
+
+    const d = new Date();
+    const p = n => String(n).padStart(2, "0");
+    const stamp = d.getFullYear() + p(d.getMonth() + 1) + p(d.getDate()) +
+      "-" + p(d.getHours()) + p(d.getMinutes());
+
+    const md = "# 和流萤的对话\n\n" +
+      "- 导出时间：" + d.toLocaleString("zh-CN") + "\n" +
+      "- 共 " + history.length + " 条\n" +
+      "- 来源：这台设备浏览器里存的记录\n\n---\n\n" + body + "\n";
+
+    const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "流萤对话-" + stamp + ".md";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+
+    /* 不占用状态栏，直接在按钮上给个反馈 */
+    const btn = el.exportBtn;
+    if (btn) {
+      const old = btn.textContent;
+      btn.textContent = "已导出 " + history.length + " 条";
+      btn.disabled = true;
+      setTimeout(() => { btn.textContent = old; btn.disabled = false; }, 1800);
+    }
+  }
+
+  if (el.exportBtn) el.exportBtn.addEventListener("click", exportHistory);
 
   /* ---------- 登录状态 ---------- */
 
