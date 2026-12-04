@@ -191,9 +191,14 @@ async function bakeCounter() {
 
     if (!Number.isFinite(uv) || !Number.isFinite(pv)) throw new Error("数值无效");
 
+    /* 这两个元素长这样：
+     *   <b id="vercount_value_site_uv">181</b>
+     *   <b class="vc-pv" id="vercount_value_site_pv">···</b>
+     * PV 那个带 class，所以标签里不能写死只认 id，得允许中间有其他属性。
+     */
     const out = html
-      .replace(/(<b id="vercount_value_site_uv">)[^<]*(<\/b>)/, `$1${withCommas(uv)}$2`)
-      .replace(/(<b id="vercount_value_site_pv">)[^<]*(<\/b>)/, `$1${withCommas(pv)}$2`);
+      .replace(/(<b[^>]*\bid="vercount_value_site_uv"[^>]*>)[^<]*(<\/b>)/, `$1${withCommas(uv)}$2`)
+      .replace(/(<b[^>]*\bid="vercount_value_site_pv"[^>]*>)[^<]*(<\/b>)/, `$1${withCommas(pv)}$2`);
     if (out === html) throw new Error("没匹配到统计元素");
 
     writeFileSync(file, out, "utf8");
