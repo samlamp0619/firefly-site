@@ -85,7 +85,7 @@ export async function onRequestGet(context) {
   const users = await Promise.all(slice.map(async c => {
     const u = await store.get("users/" + c.regId + ".json", { type: "json", consistency: "strong" });
     return {
-      sid: u && u.sid ? u.sid : String(c.num).padStart(5, "0"),
+      sid: u && u.sid ? u.sid : String(c.num).padStart(6, "0"),
       regId: c.regId,
       username: (u && u.username) || "（记录缺失）",
       qq: (u && u.qq) || "",

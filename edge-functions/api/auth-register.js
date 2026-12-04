@@ -190,7 +190,7 @@ export async function onRequestPost(context) {
   /* --- 4. 算 SID：在 claimants 里的位置（1 起）--- */
   const rank = sidList.indexOf(regId) + 1;
   if (rank < 1) return bail("发号失败，请重试", 500);
-  const sid = String(tryNo + rank - 1).padStart(5, "0");
+  const sid = String(tryNo + rank - 1).padStart(6, "0");
 
   /* --- 5. 写快速查表 + 账号本体 + 号段提示，四件事一起发，省掉两次串行等待 --- */
   const salt = crypto.getRandomValues(new Uint8Array(16));

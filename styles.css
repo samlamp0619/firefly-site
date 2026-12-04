@@ -1914,6 +1914,34 @@ html[data-theme="dark"] .nav-links a {
   color: var(--purple);
 }
 
+/* 登录之后把胶囊壳去掉，只留一个淡淡的数字。
+   号本身没什么用，撑在左下角反而碍眼；但完全藏起来又不方便自己核对，
+   所以做成「看得见但不打扰」。hover 才提亮。 */
+.sid-badge.is-signed-in {
+  padding: 2px 6px;
+  gap: 0;
+  background: none;
+  border-color: transparent;
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  opacity: 0.42;
+}
+
+.sid-badge.is-signed-in:hover {
+  opacity: 0.9;
+  transform: none;
+  border-color: transparent;
+}
+
+.sid-badge.is-signed-in .sid-badge-label { display: none; }
+
+.sid-badge.is-signed-in .sid-badge-value {
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--ink-soft);
+}
+
 @media (max-width: 560px) {
   .sid-badge { left: 10px; bottom: 10px; font-size: 0.68rem; padding: 4px 9px 4px 8px; }
 }
