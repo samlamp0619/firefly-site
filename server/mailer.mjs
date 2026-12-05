@@ -181,9 +181,12 @@ export async function sendMail({ to, subject, text }) {
     await smtp.cmd(`RCPT TO:<${to}>`, [250, 251]);
     await smtp.cmd("DATA", [354]);
 
+    /* 正文只能用 send 发，**不能 await 响应**：
+       DATA 之后服务器要等单独一行的 "." 才会回 250，
+       把正文当成一条「发完就等回话」的命令会一直卡住，直到服务器断开。 */
     const msg = buildMessage({ from, fromName, to, subject, text });
-    await smtp.cmd(msg, null);                          // 正文
-    await smtp.cmd(".", [250]);                         // 结束符
+    smtp.send(msg);
+    await smtp.cmd(".", [250]);                         // 结束符，这个才有回话
     await smtp.cmd("QUIT", [221]).catch(() => {});
   } finally {
     smtp.close();
