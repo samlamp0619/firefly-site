@@ -118,7 +118,11 @@
     if (totalEl) totalEl.textContent = VIDEOS.length;
 
     const upEl = $("works-updated");
-    if (upEl) upEl.textContent = "（同步于 " + (D.updated || "—") + "）";
+    if (upEl) {
+      /* 只留月日，精确到分钟对访客没意义，还占一行地方 */
+      const d = String(D.updated || "");
+      upEl.textContent = d ? " · 更新于 " + d.slice(5, 10) : "";
+    }
 
     const cta = $("cta-followers");
     if (cta && D.followers) {

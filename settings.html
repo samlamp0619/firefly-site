@@ -119,7 +119,6 @@
           <div><dt>QQ 号</dt><dd id="acct-user-qq">—</dd></div>
         </dl>
         <p class="auth-note" id="acct-avatar-msg" role="status"></p>
-        <p class="auth-note">SID 按注册先后发放，注册后不会变。</p>
         <button type="button" class="btn btn-ghost auth-submit" id="acct-logout">退出登录</button>
       </div>
     </section>
@@ -128,13 +127,11 @@
     <section class="settings-card glass" id="appearance">
       <div class="settings-head">
         <h2>外观</h2>
-        <span class="settings-sub">跟着系统走，也可以手动钉住</span>
       </div>
 
       <div class="settings-row">
         <div class="settings-row-text">
           <b>主题</b>
-          <span>深色护眼，浅色适合白天</span>
         </div>
         <div class="seg" id="theme-seg" role="group" aria-label="主题">
           <button type="button" data-theme-value="dark">深色</button>
@@ -145,7 +142,6 @@
       <div class="settings-row">
         <div class="settings-row-text">
           <b>跟随系统</b>
-          <span>开启后系统换主题，这里也跟着换</span>
         </div>
         <button type="button" class="switch" id="theme-auto" role="switch" aria-checked="true">
           <span class="switch-thumb"></span>
@@ -178,9 +174,9 @@
       <div class="settings-row">
         <div class="settings-row-text">
           <b>背景来源</b>
-          <span>默认纯色，不加载图片。「图片」里的实时图来自 Pixiv，没逐张审过</span>
         </div>
-        <div class="seg" id="bg-mode-seg" role="group" aria-label="背景来源">
+        <div class="seg" id="bg-mode-seg" role="group" aria-label="背景来源"
+          title="「图片」里的实时图来自 Pixiv，没逐张审过">
           <button type="button" data-bg-mode="image">图片</button>
           <button type="button" data-bg-mode="solid" class="is-active">纯色</button>
         </div>
@@ -190,7 +186,6 @@
       <div class="settings-row" id="bg-color-row">
         <div class="settings-row-text">
           <b>背景颜色</b>
-          <span>点色块挑一个，右边是十六进制值</span>
         </div>
         <div class="bg-color-wrap">
           <input type="color" id="bg-color" value="#0d181c" aria-label="背景颜色" />
@@ -201,7 +196,6 @@
       <div class="settings-row">
         <div class="settings-row-text">
           <b>自动轮换</b>
-          <span>每 8 秒换一张背景，关掉就停在当前这张</span>
         </div>
         <button type="button" class="switch" id="bg-rotate" role="switch" aria-checked="true">
           <span class="switch-thumb"></span>
@@ -211,7 +205,6 @@
       <div class="settings-row">
         <div class="settings-row-text">
           <b>只看实时图</b>
-          <span>关闭时会混入本地兜底图，断网也不空白</span>
         </div>
         <button type="button" class="switch" id="bg-rt-only" role="switch" aria-checked="false">
           <span class="switch-thumb"></span>
@@ -221,7 +214,6 @@
       <div class="settings-row">
         <div class="settings-row-text">
           <b>换一批</b>
-          <span>从 Pixiv 镜像拉新的流萤图，拉完记得自己过一眼</span>
         </div>
         <button type="button" class="btn btn-primary settings-btn" id="bg-refresh">换一批</button>
       </div>
@@ -231,18 +223,12 @@
     <section class="settings-card glass" id="about">
       <div class="settings-head">
         <h2>关于</h2>
-        <span class="settings-sub">萨姆萤光灯</span>
       </div>
 
       <dl class="auth-facts settings-facts">
         <div><dt>站点</dt><dd><a href="index.html">samlamp.top</a></dd></div>
         <div><dt>B 站</dt><dd><a href="https://space.bilibili.com/669867138" target="_blank" rel="noopener noreferrer">空间主页</a></dd></div>
       </dl>
-
-      <p class="auth-note settings-note">
-        设置都存在这台设备的浏览器里（主题、背景偏好），换设备要重新设一次。
-        账号状态是登录 Cookie，跟浏览器绑定。
-      </p>
     </section>
 
   </main>
