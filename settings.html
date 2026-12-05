@@ -254,6 +254,29 @@
     </p>
   </footer>
 
+  <!-- 头像裁剪：选完图先在这儿调整，确定后才上传 -->
+  <div class="crop-mask" id="crop-mask" hidden>
+    <div class="crop-panel" role="dialog" aria-modal="true" aria-label="调整头像">
+      <h2 class="crop-title">调整头像</h2>
+      <p class="crop-tip">拖动图片挪位置，滑块缩放。虚线圆外面会被切掉。</p>
+
+      <div class="crop-stage" id="crop-stage">
+        <img class="crop-img" id="crop-img" alt="" />
+      </div>
+
+      <div class="crop-zoom">
+        <span class="crop-zoom-label">缩放</span>
+        <input type="range" id="crop-range" min="1" max="3" step="0.01" value="1" aria-label="缩放" />
+        <span class="crop-zoom-val" id="crop-zoom-val">1.0×</span>
+      </div>
+
+      <div class="crop-actions">
+        <button type="button" class="btn btn-ghost" id="crop-cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="crop-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
   <script defer src="bg-realtime.js"></script>
   <script defer src="auth.js"></script>
   <script defer src="settings.js"></script>

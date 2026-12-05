@@ -2182,6 +2182,114 @@ body.auth-open { overflow: hidden; }
   font-size: 0.78rem;
 }
 
+/* ---------- 头像裁剪 ---------- */
+
+.crop-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: rgba(4, 10, 12, 0.74);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+/* 这条 !important 是必需的：上面那条 display:grid 优先级更高，
+   不加的话 hidden 会被无视，弹层永远显示 */
+.crop-mask[hidden] { display: none !important; }
+
+.crop-panel {
+  width: min(420px, 100%);
+  padding: 22px;
+  border-radius: 20px;
+  background: var(--card);
+  border: 1.5px solid var(--card-border);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+}
+
+.crop-title { font-size: 1.05rem; margin: 0 0 4px; }
+.crop-tip { font-size: 0.8rem; color: var(--ink-soft); margin: 0 0 16px; line-height: 1.6; }
+
+.crop-stage {
+  position: relative;
+  width: 300px;
+  height: 300px;
+  max-width: 100%;
+  margin: 0 auto 16px;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #0b1418;
+  cursor: grab;
+  touch-action: none;
+}
+
+.crop-stage:active { cursor: grabbing; }
+
+/* 虚线圆 + 圆外压暗，告诉用户最终圆形头像会取哪一块。
+   阴影**不能加 inset**：inset 是往圆内压，会把整块都弄暗；
+   不带 inset 才是从圆边向外铺开，被 stage 的 overflow:hidden 裁掉多余部分。 */
+.crop-stage::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 76%;
+  height: 76%;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  border: 2px dashed rgba(255, 255, 255, 0.6);
+  box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.45);
+  pointer-events: none;
+}
+
+.crop-img {
+  position: absolute;
+  pointer-events: none;
+  user-select: none;
+  -webkit-user-drag: none;
+  max-width: none;
+}
+
+.crop-zoom {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.crop-zoom-label { font-size: 0.8rem; color: var(--ink-soft); flex: none; }
+
+.crop-zoom input[type="range"] {
+  flex: 1;
+  accent-color: var(--purple);
+  cursor: pointer;
+}
+
+.crop-zoom-val {
+  flex: none;
+  width: 46px;
+  text-align: right;
+  font-size: 0.8rem;
+  font-variant-numeric: tabular-nums;
+  color: var(--ink-soft);
+}
+
+.crop-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.crop-actions .btn {
+  flex: 1;
+  justify-content: center;
+}
+
+@media (max-width: 420px) {
+  .crop-stage { width: 260px; height: 260px; }
+}
+
 /* 我的账号 */
 .auth-facts { display: grid; gap: 12px; margin-bottom: 14px; }
 

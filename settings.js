@@ -151,48 +151,157 @@
 
   /* ---------- 头像 ---------- */
 
-  /* 先在前端压成 256×256 的 webp 再传：
-     手机直出照片 4~6MB，压完 20~40KB，服务器和带宽都省。 */
-  function compressAvatar(file) {
-    return new Promise((resolve, reject) => {
-      if (!file || !/^image\//.test(file.type || "")) {
-        return reject(new Error("选一张图片"));
-      }
-      const url = URL.createObjectURL(file);
-      const img = new Image();
-      img.onload = () => {
-        try {
-          const SIZE = 256;
-          const canvas = document.createElement("canvas");
-          canvas.width = SIZE;
-          canvas.height = SIZE;
-          const ctx = canvas.getContext("2d");
+  /* 选完图先弹裁剪框：拖动挪位置、滑块缩放，确定了才上传。
+     以前是自动居中裁正方形，构图歪的图只能认命。 */
 
-          /* 居中裁成正方形，不然长方形的图会被拉变形 */
-          const side = Math.min(img.width, img.height) || 1;
-          const sx = (img.width - side) / 2;
-          const sy = (img.height - side) / 2;
-          ctx.drawImage(img, sx, sy, side, side, 0, 0, SIZE, SIZE);
+  const CROP_STAGE = 300;     // 裁剪框边长，和 styles.css 里 .crop-stage 保持一致
+  const CROP_OUT = 256;       // 最终头像边长
 
-          canvas.toBlob(blob => {
-            URL.revokeObjectURL(url);
-            if (!blob) return reject(new Error("这张图处理不了，换一张"));
-            const fr = new FileReader();
-            fr.onload = () => resolve(String(fr.result));
-            fr.onerror = () => reject(new Error("读取图片失败"));
-            fr.readAsDataURL(blob);
-          }, "image/webp", 0.88);
-        } catch (e) {
-          URL.revokeObjectURL(url);
-          reject(e);
-        }
+  let cropState = null;       // { src, url, nw, nh, baseScale, zoom, ox, oy, drag }
+
+  function cropEl() {
+    return {
+      mask: $("crop-mask"),
+      stage: $("crop-stage"),
+      img: $("crop-img"),
+      range: $("crop-range"),
+      zoomVal: $("crop-zoom-val"),
+    };
+  }
+
+  function renderCrop() {
+    const { img, range, zoomVal } = cropEl();
+    const st = cropState;
+    if (!st || !img) return;
+
+    const scale = st.baseScale * st.zoom;
+    const w = st.nw * scale;
+    const h = st.nh * scale;
+
+    /* 图必须盖满整个框，所以偏移有上限，拖到头就停住 */
+    const maxX = Math.max(0, (w - CROP_STAGE) / 2);
+    const maxY = Math.max(0, (h - CROP_STAGE) / 2);
+    st.ox = Math.min(maxX, Math.max(-maxX, st.ox));
+    st.oy = Math.min(maxY, Math.max(-maxY, st.oy));
+
+    img.style.width = w + "px";
+    img.style.height = h + "px";
+    img.style.left = ((CROP_STAGE - w) / 2 + st.ox) + "px";
+    img.style.top = ((CROP_STAGE - h) / 2 + st.oy) + "px";
+
+    if (range) range.value = String(st.zoom);
+    if (zoomVal) zoomVal.textContent = st.zoom.toFixed(1) + "×";
+  }
+
+  function openCrop(file) {
+    const { mask, img, range } = cropEl();
+    if (!mask || !img) return;
+    if (!file || !/^image\//.test(file.type || "")) {
+      return avatarMsg("选一张图片", "err");
+    }
+
+    const url = URL.createObjectURL(file);
+    const src = new Image();
+
+    src.onload = () => {
+      const nw = src.naturalWidth || 1;
+      const nh = src.naturalHeight || 1;
+
+      cropState = {
+        src,
+        url,
+        nw,
+        nh,
+        /* cover：短边刚好盖满裁剪框，这样框里不会露底 */
+        baseScale: Math.max(CROP_STAGE / nw, CROP_STAGE / nh),
+        zoom: 1,
+        ox: 0,
+        oy: 0,
+        drag: null,
       };
-      img.onerror = () => {
-        URL.revokeObjectURL(url);
-        reject(new Error("这张图打不开，换一张"));
-      };
+
       img.src = url;
+      img.alt = "";
+      if (range) range.value = "1";
+      mask.hidden = false;
+      document.body.style.overflow = "hidden";
+      renderCrop();
+    };
+
+    src.onerror = () => {
+      URL.revokeObjectURL(url);
+      avatarMsg("这张图打不开，换一张", "err");
+    };
+
+    src.src = url;
+  }
+
+  function closeCrop() {
+    const { mask, img } = cropEl();
+    if (mask) mask.hidden = true;
+    if (img) img.removeAttribute("src");
+    if (cropState && cropState.url) URL.revokeObjectURL(cropState.url);
+    cropState = null;
+    document.body.style.overflow = "";
+  }
+
+  async function confirmCrop() {
+    const st = cropState;
+    if (!st) return;
+
+    const okBtn = $("crop-ok");
+    if (okBtn) okBtn.disabled = true;
+
+    try {
+      const canvas = document.createElement("canvas");
+      canvas.width = CROP_OUT;
+      canvas.height = CROP_OUT;
+      const ctx = canvas.getContext("2d");
+
+      /* 输出画布和裁剪框等比，把框里看到的那块原样搬过去 */
+      const k = CROP_OUT / CROP_STAGE;
+      const scale = st.baseScale * st.zoom;
+      const w = st.nw * scale;
+      const h = st.nh * scale;
+      const x = (CROP_STAGE - w) / 2 + st.ox;
+      const y = (CROP_STAGE - h) / 2 + st.oy;
+
+      ctx.drawImage(st.src, x * k, y * k, w * k, h * k);
+
+      const blob = await new Promise(r => canvas.toBlob(r, "image/webp", 0.9));
+      if (!blob) throw new Error("这张图处理不了，换一张");
+
+      const dataUrl = await new Promise((resolve, reject) => {
+        const fr = new FileReader();
+        fr.onload = () => resolve(String(fr.result));
+        fr.onerror = () => reject(new Error("读取图片失败"));
+        fr.readAsDataURL(blob);
+      });
+
+      closeCrop();
+      avatarMsg("正在上传…", "");
+      await uploadAvatarData(dataUrl);
+    } catch (e) {
+      avatarMsg(e && e.message ? e.message : "没换成，稍后再试", "err");
+      closeCrop();
+    } finally {
+      if (okBtn) okBtn.disabled = false;
+    }
+  }
+
+  async function uploadAvatarData(dataUrl) {
+    const r = await api("/api/avatar", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data: dataUrl }),
     });
+
+    const cur = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
+    const nextUser = Object.assign({}, cur, { avatar: r.avatar || "" });
+    if (window.DSH_AUTH) window.DSH_AUTH.apply(nextUser);
+    renderAvatar(nextUser);
+    avatarMsg("换好了", "ok");
+    setTimeout(() => avatarMsg(""), 2200);
   }
 
   function avatarMsg(text, kind) {
@@ -233,31 +342,8 @@
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     e.target.value = "";      // 允许连续选同一张
-
-    const pick = $("acct-avatar-pick");
-    if (pick) pick.disabled = true;
-    avatarMsg("正在处理…", "");
-
-    try {
-      const dataUrl = await compressAvatar(file);
-      const r = await api("/api/avatar", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: dataUrl }),
-      });
-
-      /* 立刻更新界面，顺便把新头像广播给其它页面 */
-      const cur = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
-      const nextUser = Object.assign({}, cur, { avatar: r.avatar || "" });
-      if (window.DSH_AUTH) window.DSH_AUTH.apply(nextUser);
-      renderAvatar(nextUser);
-      avatarMsg("换好了", "ok");
-      setTimeout(() => avatarMsg(""), 2200);
-    } catch (err) {
-      avatarMsg(err && err.message ? err.message : "没换成，稍后再试", "err");
-    } finally {
-      if (pick) pick.disabled = false;
-    }
+    /* 选完先开裁剪框，确定之后才真的上传 */
+    openCrop(file);
   }
 
   async function onClearAvatar() {
@@ -412,6 +498,53 @@
   if (clearAvatarBtn) clearAvatarBtn.addEventListener("click", onClearAvatar);
   const avatarFile = $("acct-avatar-file");
   if (avatarFile) avatarFile.addEventListener("change", onAvatarFile);
+
+  /* ---------- 裁剪框交互 ---------- */
+
+  (() => {
+    const { stage, range, mask } = cropEl();
+    if (!stage) return;
+
+    stage.addEventListener("pointerdown", e => {
+      const st = cropState;
+      if (!st) return;
+      st.drag = { x: e.clientX, y: e.clientY, ox: st.ox, oy: st.oy };
+      try { stage.setPointerCapture(e.pointerId); } catch { /* 老浏览器不支持就算了 */ }
+    });
+
+    stage.addEventListener("pointermove", e => {
+      const st = cropState;
+      if (!st || !st.drag) return;
+      st.ox = st.drag.ox + (e.clientX - st.drag.x);
+      st.oy = st.drag.oy + (e.clientY - st.drag.y);
+      renderCrop();
+    });
+
+    const stopDrag = () => { if (cropState) cropState.drag = null; };
+    stage.addEventListener("pointerup", stopDrag);
+    stage.addEventListener("pointercancel", stopDrag);
+
+    if (range) {
+      range.addEventListener("input", () => {
+        const st = cropState;
+        if (!st) return;
+        st.zoom = Number(range.value) || 1;
+        renderCrop();
+      });
+    }
+
+    const okBtn = $("crop-ok");
+    if (okBtn) okBtn.addEventListener("click", confirmCrop);
+    const cancelBtn = $("crop-cancel");
+    if (cancelBtn) cancelBtn.addEventListener("click", closeCrop);
+
+    /* 点遮罩空白处关掉 */
+    if (mask) mask.addEventListener("click", e => { if (e.target === mask) closeCrop(); });
+
+    document.addEventListener("keydown", e => {
+      if (e.key === "Escape" && cropState) closeCrop();
+    });
+  })();
 
   /* ============================================================
      二、外观
