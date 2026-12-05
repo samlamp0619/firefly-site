@@ -63,9 +63,25 @@
             <input type="text" id="acct-account" autocomplete="username" maxlength="40" placeholder="注册时填的用户名" />
           </label>
 
+          <!-- 注册才显示：邮箱 -->
+          <label class="auth-field" id="acct-email-field" hidden>
+            <span class="auth-label">邮箱<span class="auth-hint">用来收验证码，一个邮箱只能注册一个号</span></span>
+            <input type="email" id="acct-email" autocomplete="email" maxlength="120" placeholder="you@example.com" />
+          </label>
+
+          <!-- 注册才显示：验证码 -->
+          <div class="auth-field" id="acct-code-field" hidden>
+            <span class="auth-label">验证码<span class="auth-hint">6 位数字，10 分钟内有效</span></span>
+            <div class="auth-code-row">
+              <input type="text" id="acct-code" inputmode="numeric" autocomplete="one-time-code"
+                maxlength="6" placeholder="邮件里那 6 位" />
+              <button type="button" class="btn btn-ghost auth-code-btn" id="acct-send-code">发验证码</button>
+            </div>
+          </div>
+
           <label class="auth-field" id="acct-qq-field" hidden>
-            <span class="auth-label">QQ 号<span class="auth-hint">一个 QQ 只能注册一个号</span></span>
-            <input type="text" id="acct-qq" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="5~12 位数字" />
+            <span class="auth-label">QQ 号<span class="auth-hint">选填。填了方便在社区里认出你</span></span>
+            <input type="text" id="acct-qq" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="不填也行" />
           </label>
 
           <label class="auth-field">
@@ -80,11 +96,29 @@
 
       <!-- 已登录 -->
       <div id="acct-view" hidden>
+        <div class="acct-profile">
+          <div class="acct-avatar" id="acct-avatar">
+            <img id="acct-avatar-img" alt="我的头像" hidden />
+            <span id="acct-avatar-ph">流</span>
+          </div>
+          <div class="acct-profile-text">
+            <b id="acct-nick">—</b>
+            <span class="acct-profile-sub" id="acct-verified-tag" hidden>黄 V 认证</span>
+          </div>
+          <div class="acct-avatar-actions">
+            <button type="button" class="btn btn-ghost settings-btn" id="acct-avatar-pick">换头像</button>
+            <button type="button" class="btn btn-ghost settings-btn" id="acct-avatar-clear" hidden>恢复默认</button>
+          </div>
+          <input type="file" id="acct-avatar-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+        </div>
+
         <dl class="auth-facts">
           <div><dt>用户名</dt><dd id="acct-name">—</dd></div>
           <div><dt>SID</dt><dd class="auth-my-sid" id="acct-sid">—</dd></div>
+          <div><dt>邮箱</dt><dd id="acct-user-email">—</dd></div>
           <div><dt>QQ 号</dt><dd id="acct-user-qq">—</dd></div>
         </dl>
+        <p class="auth-note" id="acct-avatar-msg" role="status"></p>
         <p class="auth-note">SID 按注册先后发放，注册后不会变。</p>
         <button type="button" class="btn btn-ghost auth-submit" id="acct-logout">退出登录</button>
       </div>

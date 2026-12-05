@@ -63,6 +63,8 @@
     const accountLabel = $("acct-account-label");
     const accountInput = $("acct-account");
     const qqField = $("acct-qq-field");
+    const emailField = $("acct-email-field");
+    const codeField = $("acct-code-field");
     const passwordLabel = $("acct-password-label");
     const passwordInput = $("acct-password");
     const submit = $("acct-submit");
@@ -75,10 +77,15 @@
     });
 
     const isReg = m === "register";
-    if (accountLabel) accountLabel.textContent = isReg ? "用户名" : "用户名";
+    if (accountLabel) accountLabel.textContent = "用户名";
     accountInput.autocomplete = isReg ? "nickname" : "username";
     accountInput.placeholder = isReg ? "2~20 个字，注册后不能改" : "注册时填的用户名";
+
+    /* 邮箱、验证码、QQ 都只在注册时出现 */
+    if (emailField) emailField.hidden = !isReg;
+    if (codeField) codeField.hidden = !isReg;
     if (qqField) qqField.hidden = !isReg;
+
     if (passwordLabel) {
       passwordLabel.innerHTML = isReg
         ? '密码<span class="auth-hint">至少 8 位，忘了只能找站主重置</span>'
@@ -87,6 +94,185 @@
     if (passwordInput) passwordInput.autocomplete = isReg ? "new-password" : "current-password";
     submit.textContent = isReg ? "注册账号" : "登录账号";
     setMsg("");
+  }
+
+  /* ---------- 发邮箱验证码 ---------- */
+
+  let codeTimer = null;
+
+  function startCooldown(btn, original, sec) {
+    let left = sec;
+    btn.disabled = true;
+    btn.textContent = left + " 秒后重发";
+    if (codeTimer) clearInterval(codeTimer);
+    codeTimer = setInterval(() => {
+      left -= 1;
+      if (left <= 0) {
+        clearInterval(codeTimer);
+        codeTimer = null;
+        btn.disabled = false;
+        btn.textContent = original;
+      } else {
+        btn.textContent = left + " 秒后重发";
+      }
+    }, 1000);
+  }
+
+  async function onSendCode() {
+    const btn = $("acct-send-code");
+    const emailEl = $("acct-email");
+    if (!btn || !emailEl) return;
+
+    const email = (emailEl.value || "").trim();
+    if (!email) return setMsg("先填邮箱，验证码发到那儿", "err");
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return setMsg("邮箱格式看着不太对", "err");
+
+    const original = "发验证码";
+    btn.disabled = true;
+    btn.textContent = "发送中…";
+
+    try {
+      const r = await api("/api/auth-send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      setMsg("验证码已发到 " + email + "，10 分钟内有效", "ok");
+      startCooldown(btn, original, Number(r.cooldown) || 60);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = original;
+      setMsg(err && err.message ? err.message : "没发出去，稍后再试", "err");
+    }
+  }
+
+  /* ---------- 头像 ---------- */
+
+  /* 先在前端压成 256×256 的 webp 再传：
+     手机直出照片 4~6MB，压完 20~40KB，服务器和带宽都省。 */
+  function compressAvatar(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type || "")) {
+        return reject(new Error("选一张图片"));
+      }
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const SIZE = 256;
+          const canvas = document.createElement("canvas");
+          canvas.width = SIZE;
+          canvas.height = SIZE;
+          const ctx = canvas.getContext("2d");
+
+          /* 居中裁成正方形，不然长方形的图会被拉变形 */
+          const side = Math.min(img.width, img.height) || 1;
+          const sx = (img.width - side) / 2;
+          const sy = (img.height - side) / 2;
+          ctx.drawImage(img, sx, sy, side, side, 0, 0, SIZE, SIZE);
+
+          canvas.toBlob(blob => {
+            URL.revokeObjectURL(url);
+            if (!blob) return reject(new Error("这张图处理不了，换一张"));
+            const fr = new FileReader();
+            fr.onload = () => resolve(String(fr.result));
+            fr.onerror = () => reject(new Error("读取图片失败"));
+            fr.readAsDataURL(blob);
+          }, "image/webp", 0.88);
+        } catch (e) {
+          URL.revokeObjectURL(url);
+          reject(e);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        reject(new Error("这张图打不开，换一张"));
+      };
+      img.src = url;
+    });
+  }
+
+  function avatarMsg(text, kind) {
+    const el = $("acct-avatar-msg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "auth-note" + (kind ? " is-" + kind : "");
+  }
+
+  function renderAvatar(user) {
+    const img = $("acct-avatar-img");
+    const ph = $("acct-avatar-ph");
+    const clearBtn = $("acct-avatar-clear");
+    const av = (user && user.avatar) || "";
+
+    if (img) {
+      if (av) {
+        img.src = av;
+        img.hidden = false;
+      } else {
+        img.hidden = true;
+        img.removeAttribute("src");
+      }
+    }
+    if (ph) {
+      ph.hidden = !!av;
+      ph.textContent = (user && user.username ? user.username.slice(0, 1) : "我");
+    }
+    if (clearBtn) clearBtn.hidden = !av;
+  }
+
+  async function onPickAvatar() {
+    const input = $("acct-avatar-file");
+    if (input) input.click();
+  }
+
+  async function onAvatarFile(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    e.target.value = "";      // 允许连续选同一张
+
+    const pick = $("acct-avatar-pick");
+    if (pick) pick.disabled = true;
+    avatarMsg("正在处理…", "");
+
+    try {
+      const dataUrl = await compressAvatar(file);
+      const r = await api("/api/avatar", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: dataUrl }),
+      });
+
+      /* 立刻更新界面，顺便把新头像广播给其它页面 */
+      const cur = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
+      const nextUser = Object.assign({}, cur, { avatar: r.avatar || "" });
+      if (window.DSH_AUTH) window.DSH_AUTH.apply(nextUser);
+      renderAvatar(nextUser);
+      avatarMsg("换好了", "ok");
+      setTimeout(() => avatarMsg(""), 2200);
+    } catch (err) {
+      avatarMsg(err && err.message ? err.message : "没换成，稍后再试", "err");
+    } finally {
+      if (pick) pick.disabled = false;
+    }
+  }
+
+  async function onClearAvatar() {
+    const btn = $("acct-avatar-clear");
+    if (btn) btn.disabled = true;
+    try {
+      await api("/api/avatar", { method: "DELETE" });
+      const cur = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
+      const nextUser = Object.assign({}, cur, { avatar: "" });
+      if (window.DSH_AUTH) window.DSH_AUTH.apply(nextUser);
+      renderAvatar(nextUser);
+      avatarMsg("已恢复默认头像", "ok");
+      setTimeout(() => avatarMsg(""), 2200);
+    } catch (err) {
+      avatarMsg(err && err.message ? err.message : "没恢复成，稍后再试", "err");
+    } finally {
+      if (btn) btn.disabled = false;
+    }
   }
 
   function showLoggedOut() {
@@ -106,8 +292,14 @@
     if (forms) forms.hidden = true;
     if (view) view.hidden = false;
     if (sub) sub.textContent = "已登录";
+
+    if ($("acct-nick")) $("acct-nick").textContent = user.username || "—";
+    if ($("acct-verified-tag")) $("acct-verified-tag").hidden = !user.verified;
+    renderAvatar(user);
+
     if ($("acct-name")) $("acct-name").textContent = user.username || "—";
     if ($("acct-sid")) $("acct-sid").textContent = user.sid || "—";
+    if ($("acct-user-email")) $("acct-user-email").textContent = user.email || "—";
     if ($("acct-user-qq")) $("acct-user-qq").textContent = user.qq || "—";
   }
 
@@ -136,14 +328,20 @@
 
     try {
       if (mode === "register") {
+        const email = (($("acct-email") || {}).value || "").trim();
+        const code = (($("acct-code") || {}).value || "").trim();
         const qq = (($("acct-qq") || {}).value || "").trim();
-        if (!/^\d{5,12}$/.test(qq)) throw new Error("QQ 号填 5~12 位数字");
+
+        if (!email) throw new Error("填邮箱，验证码要发到那儿");
+        if (!/^\d{6}$/.test(code)) throw new Error("验证码是 6 位数字，看看邮件");
+        if (qq && !/^\d{5,12}$/.test(qq)) throw new Error("QQ 号填 5~12 位数字，不填也行");
+
         setMsg("正在注册，大约需要几秒，别关页面…", "wait");
 
         const data = await api("/api/auth-register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: account, qq, password }),
+          body: JSON.stringify({ username: account, email, code, password, qq }),
         });
 
         if (window.DSH_AUTH) window.DSH_AUTH.apply(data);
@@ -201,6 +399,16 @@
   if (form) form.addEventListener("submit", onSubmit);
   const logoutBtn = $("acct-logout");
   if (logoutBtn) logoutBtn.addEventListener("click", onLogout);
+
+  const sendBtn = $("acct-send-code");
+  if (sendBtn) sendBtn.addEventListener("click", onSendCode);
+
+  const pickBtn = $("acct-avatar-pick");
+  if (pickBtn) pickBtn.addEventListener("click", onPickAvatar);
+  const clearAvatarBtn = $("acct-avatar-clear");
+  if (clearAvatarBtn) clearAvatarBtn.addEventListener("click", onClearAvatar);
+  const avatarFile = $("acct-avatar-file");
+  if (avatarFile) avatarFile.addEventListener("change", onAvatarFile);
 
   /* ============================================================
      二、外观

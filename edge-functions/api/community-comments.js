@@ -102,18 +102,18 @@ function newId() {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 }
 
-/* 黄V（认证）状态：同一页里同一个作者只查一次 */
-const VERIFIED_CACHE = new Map();
-async function isVerified(regId) {
-  if (!regId) return false;
-  if (VERIFIED_CACHE.has(regId)) return VERIFIED_CACHE.get(regId);
-  let ok = false;
+/* 作者信息（黄V + 头像）：同一页里同一个作者只查一次 */
+const AUTHOR_CACHE = new Map();
+async function authorMeta(regId) {
+  if (!regId) return { verified: false, avatar: "" };
+  if (AUTHOR_CACHE.has(regId)) return AUTHOR_CACHE.get(regId);
+  let meta = { verified: false, avatar: "" };
   try {
     const u = await getStore(AUTH_STORE).get("users/" + regId + ".json", { type: "json", consistency: "strong" });
-    ok = !!(u && u.verified);
-  } catch { ok = false; }
-  VERIFIED_CACHE.set(regId, ok);
-  return ok;
+    if (u) meta = { verified: !!u.verified, avatar: u.avatar || "" };
+  } catch { /* 读不到就用默认 */ }
+  AUTHOR_CACHE.set(regId, meta);
+  return meta;
 }
 
 /* 找到帖子本体（信息流里的键是 posts/<ts>-<id>.json） */
@@ -133,10 +133,12 @@ async function listComments(context, store) {
   const items = await Promise.all(keys.map(async k => {
     const c = await store.get(k, { type: "json", consistency: "strong" });
     if (!c) return null;
+    const meta = await authorMeta(c.regId);
     return {
       id: c.id, ts: c.ts, name: c.name, sid: c.sid, body: c.body,
       mine: !!(me && me.uid === c.regId),
-      verified: await isVerified(c.regId),
+      verified: meta.verified,
+      avatar: meta.avatar,
     };
   }));
   return json({ ok: true, loggedIn: !!me, comments: items.filter(Boolean) });

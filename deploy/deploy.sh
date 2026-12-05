@@ -79,6 +79,9 @@ node --experimental-sqlite --no-warnings build.mjs 2>&1 | tail -6
 echo "═══ 3/7  后端服务"
 mkdir -p "$DATA"
 chmod 750 "$DATA"
+# 头像等上传文件放这里，和 app 目录分开，git clean 不会碰到
+mkdir -p /srv/samlamp/uploads/avatars
+chmod 755 /srv/samlamp/uploads /srv/samlamp/uploads/avatars
 install -m 644 deploy/samlamp.service /etc/systemd/system/samlamp.service
 systemctl daemon-reload
 systemctl enable samlamp >/dev/null 2>&1 || true

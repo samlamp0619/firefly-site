@@ -92,12 +92,23 @@
 
   /* ---------- 渲染 ---------- */
 
+  /* 头像：有就用图，没有就用用户名首字做占位。
+     占位是纯 CSS 画的，不额外请求图片，空头像也不会显示破图。 */
+  function avatarHtml(url, name) {
+    if (url) {
+      return '<img class="comm-avatar" src="' + esc(url) + '" alt="" loading="lazy" decoding="async" />';
+    }
+    const initial = String(name || "?").trim().slice(0, 1) || "?";
+    return '<span class="comm-avatar is-ph" aria-hidden="true">' + esc(initial) + '</span>';
+  }
+
   function postHtml(p, opts) {
     const compact = !!(opts && opts.compact);
     const open = openComments.has(p.id);
     return '' +
       '<article class="comm-post' + (compact ? " is-compact" : "") + '" data-id="' + esc(p.id) + '">' +
         '<header class="comm-head">' +
+          avatarHtml(p.avatar, p.name) +
           /* 默认只露用户名；点它才去查并展开 SID + QQ */
           '<button type="button" class="comm-name" data-act="who">' + esc(p.name || "匿名") + '</button>' +
           (p.verified ? '<span class="comm-v" title="已认证">V</span>' : '') +
@@ -216,6 +227,7 @@
       box.innerHTML = data.comments.map(c => '' +
         '<div class="comm-cmt">' +
           '<span class="comm-cmt-head">' +
+            avatarHtml(c.avatar, c.name) +
             '<button type="button" class="comm-cmt-name" data-act="who" data-cid="' + esc(c.id) + '">' +
               esc(c.name || "匿名") +
             '</button>' +
@@ -344,6 +356,7 @@
       box.insertAdjacentHTML("beforeend", '' +
         '<div class="comm-cmt">' +
           '<span class="comm-cmt-head">' +
+            avatarHtml(c.avatar, c.name) +
             '<button type="button" class="comm-cmt-name" data-act="who" data-cid="' + esc(c.id) + '">' +
               esc(c.name || "匿名") +
             '</button>' +

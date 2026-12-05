@@ -23,5 +23,20 @@ SyslogIdentifier=samlamp
 
 LimitNOFILE=65535
 
+# ---------- 注册验证码用的 SMTP ----------
+# 不填的话注册会提示「邮件服务还没配置」，其它功能不受影响。
+# QQ 邮箱：smtp.qq.com:465，PASS 填的是「授权码」不是登录密码，
+#           在 QQ 邮箱 设置 → 账户 → 开启 SMTP 后生成。
+# 163 邮箱：smtp.163.com:465，同样用授权码。
+#Environment=SAMLAMP_SMTP_HOST=smtp.qq.com
+#Environment=SAMLAMP_SMTP_PORT=465
+#Environment=SAMLAMP_SMTP_USER=你的账号@qq.com
+#Environment=SAMLAMP_SMTP_PASS=授权码
+#Environment=SAMLAMP_SMTP_FROM=你的账号@qq.com
+#Environment=SAMLAMP_SMTP_NAME=萨姆萤光灯
+
+# 头像文件存哪
+Environment=SAMLAMP_UPLOADS=/srv/samlamp/uploads
+
 [Install]
 WantedBy=multi-user.target

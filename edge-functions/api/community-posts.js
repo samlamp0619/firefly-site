@@ -112,18 +112,19 @@ function newId() {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 }
 
-/* 黄V（认证）状态：同一个作者在一页里只查一次 */
-const VERIFIED_CACHE = new Map();
-async function isVerified(regId) {
-  if (!regId) return false;
-  if (VERIFIED_CACHE.has(regId)) return VERIFIED_CACHE.get(regId);
-  let ok = false;
+/* 作者信息（黄V + 头像）：同一个作者在一页里只查一次。
+   以前只查 verified，现在顺手把头也带上——反正读的是同一条记录。 */
+const AUTHOR_CACHE = new Map();
+async function authorMeta(regId) {
+  if (!regId) return { verified: false, avatar: "" };
+  if (AUTHOR_CACHE.has(regId)) return AUTHOR_CACHE.get(regId);
+  let meta = { verified: false, avatar: "" };
   try {
     const u = await getStore(AUTH_STORE).get("users/" + regId + ".json", { type: "json", consistency: "strong" });
-    ok = !!(u && u.verified);
-  } catch { ok = false; }
-  VERIFIED_CACHE.set(regId, ok);
-  return ok;
+    if (u) meta = { verified: !!u.verified, avatar: u.avatar || "" };
+  } catch { /* 读不到就用默认 */ }
+  AUTHOR_CACHE.set(regId, meta);
+  return meta;
 }
 
 /* ---------- 信息流 ---------- */
@@ -155,6 +156,7 @@ async function feed(context, store) {
       if (me) liked = lk.blobs.some(b => b.key.indexOf("/" + me.uid + ".json") > 0);
     } catch { /* 读不到就当 0，不影响别的 */ }
 
+    const meta = await authorMeta(p.regId);
     return {
       id: p.id,
       ts: p.ts,
@@ -165,7 +167,8 @@ async function feed(context, store) {
       commentCount: Number(p.commentCount) || 0,
       liked,
       mine: !!(me && me.uid === p.regId),
-      verified: await isVerified(p.regId),
+      verified: meta.verified,
+      avatar: meta.avatar,
       regId: p.regId,
     };
   }));

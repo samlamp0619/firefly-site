@@ -1,11 +1,13 @@
 /**
  * 注册：POST /api/auth-register
- * 入参 JSON：{ username, qq, password }
- * 出参：{ ok, sid, username, qq }
+ * 入参 JSON：{ username, email, code, password, qq? }
+ * 出参：{ ok, sid, username, email, qq, avatar }
+ *
+ * 邮箱必须是刚发过验证码、验证通过的那个；QQ 号选填。
  *
  * ── 为什么这么绕 ──────────────────────────────────────────────
  * EdgeOne Blob 没有原子自增、也没有 compare-and-swap，但「用户名唯一」
- * 「QQ 唯一」「SID 按注册顺序且不重号」都需要跨请求的互斥。
+ * 「邮箱唯一」「SID 按注册顺序且不重号」都需要跨请求的互斥。
  *
  * 做法是「占位文件 + 等待 + 强一致列表 + 确定性裁决」：
  *   1. 每个竞争者写一个**以自己 regId 命名**的占位文件（永远不覆盖别人）
@@ -22,14 +24,16 @@
  * 顶多多试几轮。
  */
 import { getStore } from "@edgeone/pages-blob";
+import { verifyEmailCode } from "./auth-send-code.js";
 
 const STORE = "users";
-const LIMITS = { usernameMin: 2, usernameMax: 20, passwordMin: 8, passwordMax: 72, qqMin: 5, qqMax: 12 };
+const LIMITS = { usernameMin: 2, usernameMax: 20, passwordMin: 8, passwordMax: 72 };
 const PBKDF2_ITER = 100000;          // 探针实测 1 万次 6ms，10 万次约 60ms
 const SETTLE_MS = 400;               // 等同一波竞争者写完
 const SESSION_DAYS = 30;
 
 const enc = new TextEncoder();
+const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
 
 /* ---------- 通用小工具 ---------- */
 
@@ -103,15 +107,21 @@ function clean(v, max) {
 
 function validate(body) {
   const username = clean(body.username, LIMITS.usernameMax);
-  const qq = clean(body.qq, LIMITS.qqMax).replace(/\D/g, "");
+  const email = clean(body.email, 120).toLowerCase();
+  const code = clean(body.code, 10);
   const password = String(body.password == null ? "" : body.password);
+  /* QQ 选填：填了才校验格式，空着就直接跳过 */
+  const qq = clean(body.qq, 12).replace(/\D/g, "");
 
   if (username.length < LIMITS.usernameMin) return { error: "用户名至少 " + LIMITS.usernameMin + " 个字" };
   if (!/^[\w\u4e00-\u9fa5·_-]+$/.test(username)) return { error: "用户名只能用中英文、数字、下划线、连字符" };
-  if (!/^\d{5,12}$/.test(qq)) return { error: "QQ 号要是 5~12 位数字" };
+  if (!EMAIL_RE.test(email)) return { error: "邮箱格式看着不太对" };
+  if (!/^\d{6}$/.test(code)) return { error: "验证码是 6 位数字" };
   if (password.length < LIMITS.passwordMin) return { error: "密码至少 " + LIMITS.passwordMin + " 位" };
   if (password.length > LIMITS.passwordMax) return { error: "密码最多 72 位" };
-  return { username, qq, password };
+  if (qq && !/^\d{5,12}$/.test(qq)) return { error: "QQ 号要填 5~12 位数字，不填也行" };
+
+  return { username, email, code, password, qq };
 }
 
 /* 列出某个前缀下的占位文件，返回 regId 数组（按字典序） */
@@ -136,54 +146,77 @@ export async function onRequestPost(context) {
   const v = validate(body);
   if (v.error) return json({ ok: false, error: v.error }, 400);
 
-  const { username, qq, password } = v;
+  const { username, email, code, password, qq } = v;
   const nameKey = await sha256Hex(username.toLowerCase());
+  const emailKey = await sha256Hex(email);
+
+  /* --- 0. 先验验证码。放在最前面：码不对就别占用号段和用户名 --- */
+  const codeCheck = await verifyEmailCode(store, email, code);
+  if (codeCheck.error) return json({ ok: false, error: codeCheck.error }, 400);
 
   /* --- 1. 快速查表：已经存在就直接拒，省掉后面一整套流程。
-         三个读并行，因为每次 Blob 读要 300ms 上下，串起来白等。 --- */
-  const [nameHit, qqHit, counter] = await Promise.all([
+         几个读并行，因为每次 Blob 读要 300ms 上下，串起来白等。 --- */
+  const qqHitP = qq
+    ? store.get("idx/qq-" + qq + ".json", { type: "json", consistency: "strong" })
+    : Promise.resolve(null);
+
+  const [nameHit, emailHit, qqHit, counter] = await Promise.all([
     store.get("idx/name-" + nameKey + ".json", { type: "json", consistency: "strong" }),
-    store.get("idx/qq-" + qq + ".json", { type: "json", consistency: "strong" }),
+    store.get("idx/email-" + emailKey + ".json", { type: "json", consistency: "strong" }),
+    qqHitP,
     store.get("meta/counter.json", { type: "json", consistency: "strong" }),
   ]);
   if (nameHit) return json({ ok: false, error: "这个用户名已经有人用了" }, 409);
-  if (qqHit) return json({ ok: false, error: "这个 QQ 号已经注册过了" }, 409);
+  if (emailHit) return json({ ok: false, error: "这个邮箱已经注册过了" }, 409);
+  if (qq && qqHit) return json({ ok: false, error: "这个 QQ 号已经注册过了" }, 409);
 
   const regId = crypto.randomUUID().replace(/-/g, "");
   const baseSid = (counter && Number(counter.lastSid)) || 0;
   const tryNo = baseSid + 1;
 
-  /* --- 2. 写三份占位（都以 regId 命名，永不覆盖别人）--- */
+  /* --- 2. 写占位（都以 regId 命名，永不覆盖别人）--- */
   const claim = { regId, ts: new Date().toISOString() };
-  await Promise.all([
+  const writeClaims = [
     store.setJSON("claims/name-" + nameKey + "/" + regId + ".json", claim),
-    store.setJSON("claims/qq-" + qq + "/" + regId + ".json", claim),
+    store.setJSON("claims/email-" + emailKey + "/" + regId + ".json", claim),
     store.setJSON("claims/sid-" + tryNo + "/" + regId + ".json", claim),
-  ]);
+  ];
+  if (qq) writeClaims.push(store.setJSON("claims/qq-" + qq + "/" + regId + ".json", claim));
+  await Promise.all(writeClaims);
 
   /* --- 3. 等同一波竞争者落盘，再一次性裁决 --- */
   await new Promise(r => setTimeout(r, SETTLE_MS));
 
-  const [nameList, qqList, sidList] = await Promise.all([
+  const listP = qq
+    ? claimants(store, "claims/qq-" + qq + "/")
+    : Promise.resolve([]);
+
+  const [nameList, emailList, qqList, sidList] = await Promise.all([
     claimants(store, "claims/name-" + nameKey + "/"),
-    claimants(store, "claims/qq-" + qq + "/"),
+    claimants(store, "claims/email-" + emailKey + "/"),
+    listP,
     claimants(store, "claims/sid-" + tryNo + "/"),
   ]);
 
   async function bail(msg, status) {
     // 输了就撤掉自己的占位，别占着位置
-    await Promise.all([
+    const dels = [
       store.delete("claims/name-" + nameKey + "/" + regId + ".json"),
-      store.delete("claims/qq-" + qq + "/" + regId + ".json"),
+      store.delete("claims/email-" + emailKey + "/" + regId + ".json"),
       store.delete("claims/sid-" + tryNo + "/" + regId + ".json"),
-    ]).catch(() => {});
+    ];
+    if (qq) dels.push(store.delete("claims/qq-" + qq + "/" + regId + ".json"));
+    await Promise.all(dels).catch(() => {});
     return json({ ok: false, error: msg }, status);
   }
 
   if (!nameList.length || nameList[0] !== regId) {
     return bail("这个用户名已经有人用了", 409);
   }
-  if (!qqList.length || qqList[0] !== regId) {
+  if (!emailList.length || emailList[0] !== regId) {
+    return bail("这个邮箱已经注册过了", 409);
+  }
+  if (qq && (!qqList.length || qqList[0] !== regId)) {
     return bail("这个 QQ 号已经注册过了", 409);
   }
 
@@ -192,22 +225,26 @@ export async function onRequestPost(context) {
   if (rank < 1) return bail("发号失败，请重试", 500);
   const sid = String(tryNo + rank - 1).padStart(6, "0");
 
-  /* --- 5. 写快速查表 + 账号本体 + 号段提示，四件事一起发，省掉两次串行等待 --- */
+  /* --- 5. 写快速查表 + 账号本体 + 号段提示，一起发，省掉两次串行等待 --- */
   const salt = crypto.getRandomValues(new Uint8Array(16));
   const hash = await hashPassword(password, salt, PBKDF2_ITER);
   const now = new Date().toISOString();
 
   const user = {
-    regId, username, qq, sid,
+    regId, username, email, qq, sid,
+    avatar: "",                 // 头像相对路径，空着就是默认头像
     salt: b64url(salt), iter: PBKDF2_ITER, hash,
     createdAt: now,
   };
 
   const writes = [
     store.setJSON("idx/name-" + nameKey + ".json", { regId, sid }),
-    store.setJSON("idx/qq-" + qq + ".json", { regId, sid }),
+    store.setJSON("idx/email-" + emailKey + ".json", { regId, sid }),
     store.setJSON("users/" + regId + ".json", user),
+    /* 注册成功后把这个验证码作废，不能重放 */
+    store.delete(codeCheck.codePath),
   ];
+  if (qq) writes.push(store.setJSON("idx/qq-" + qq + ".json", { regId, sid }));
   /* 号段提示往上推；落后了也不要紧，claims 才是真源 */
   if (Number(sid) > baseSid) {
     writes.push(store.setJSON("meta/counter.json", { lastSid: Number(sid), updatedAt: now }));
@@ -216,10 +253,15 @@ export async function onRequestPost(context) {
 
   /* --- 6. 直接发登录态，不用再登一次 --- */
   const token = await signSession(store, {
-    uid: regId, sid, name: username, qq, exp: Date.now() + SESSION_DAYS * 24 * 3600 * 1000,
+    uid: regId, sid, name: username, email, qq,
+    exp: Date.now() + SESSION_DAYS * 24 * 3600 * 1000,
   });
 
-  return json({ ok: true, sid, username, qq }, 200, { "Set-Cookie": sessionCookie(token) });
+  return json(
+    { ok: true, sid, username, email, qq, avatar: "" },
+    200,
+    { "Set-Cookie": sessionCookie(token) }
+  );
 }
 
 export async function onRequestGet() {

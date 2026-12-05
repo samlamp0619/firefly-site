@@ -26,8 +26,17 @@
 
   function publish() {
     const state = me
-      ? { loggedIn: true, sid: me.sid || "", username: me.username || "", qq: me.qq || "" }
-      : { loggedIn: false, sid: "", username: "", qq: "" };
+      ? {
+          loggedIn: true,
+          uid: me.uid || "",
+          sid: me.sid || "",
+          username: me.username || "",
+          email: me.email || "",
+          qq: me.qq || "",
+          avatar: me.avatar || "",
+          verified: !!me.verified,
+        }
+      : { loggedIn: false, uid: "", sid: "", username: "", email: "", qq: "", avatar: "", verified: false };
     window.__auth = state;
     document.dispatchEvent(new CustomEvent("auth:change", { detail: state }));
   }
@@ -69,10 +78,18 @@
 
   window.DSH_AUTH = {
     get user() { return me; },
-    /* 设置页登录成功后调用，把状态同步到全站 */
+    /* 设置页登录成功、换头像之后调用，把状态同步到全站 */
     apply(user) {
       setState(user
-        ? { username: user.username || "", sid: user.sid || "", qq: user.qq || "" }
+        ? {
+            uid: user.uid || (me ? me.uid : "") || "",
+            username: user.username || "",
+            sid: user.sid || "",
+            email: user.email || "",
+            qq: user.qq || "",
+            avatar: user.avatar || "",
+            verified: !!user.verified,
+          }
         : null);
     },
     refresh() { return check(); },
@@ -87,7 +104,17 @@
       /* transient 表示服务端这次没验成（存储抖动），不代表登录失效 */
       if (data && data.transient) return;
       if (data && data.loggedIn) {
-        setState({ username: data.username || "", sid: data.sid || "", qq: data.qq || "" });
+        setState({
+          uid: data.uid || "",
+          username: data.username || "",
+          sid: data.sid || "",
+          email: data.email || "",
+          qq: data.qq || "",
+          avatar: data.avatar || "",
+          verified: !!data.verified,
+        });
+      } else {
+        setState(null);
       }
     } catch { /* 接口挂了就当没登录 */ }
   }

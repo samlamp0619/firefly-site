@@ -2090,6 +2090,98 @@ body.auth-open { overflow: hidden; }
   margin-top: 2px;
 }
 
+/* 验证码：输入框 + 发送按钮横排 */
+.auth-code-row {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.auth-code-row input { flex: 1; min-width: 0; }
+
+.auth-code-btn {
+  flex: none;
+  padding: 0 16px;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+
+.auth-code-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+/* 已登录：头像 + 昵称 */
+.acct-profile {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px dashed var(--card-border);
+}
+
+.acct-avatar {
+  flex: none;
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(135deg, var(--purple), var(--pink));
+  color: #fff;
+  font-size: 1.4rem;
+  font-weight: 700;
+  border: 2px solid var(--card-border);
+}
+
+.acct-avatar img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.acct-avatar img[hidden] { display: none; }
+
+.acct-profile-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.acct-profile-text b {
+  font-size: 1.05rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-profile-sub {
+  font-size: 0.76rem;
+  color: var(--purple);
+  font-weight: 600;
+}
+
+.acct-profile-sub[hidden] { display: none; }
+
+.acct-avatar-actions {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  align-items: flex-end;
+}
+
+.acct-avatar-actions .settings-btn {
+  margin: 0;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+}
+
 /* 我的账号 */
 .auth-facts { display: grid; gap: 12px; margin-bottom: 14px; }
 
@@ -2232,6 +2324,37 @@ body.auth-open { overflow: hidden; }
 }
 
 .comm-name { font-size: 0.88rem; font-weight: 700; color: var(--ink); }
+
+/* 头像：有图画图，没图画首字。
+   align-self 单独给 center —— 父容器是 baseline 对齐，图片挂 baseline 会偏上去。 */
+.comm-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+  align-self: center;
+  border: 1px solid var(--card-border);
+  background: linear-gradient(135deg, var(--purple), var(--pink));
+  color: #fff;
+  font-size: 0.88rem;
+  font-weight: 700;
+  overflow: hidden;
+}
+
+.comm-avatar.is-ph {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  user-select: none;
+}
+
+.comm-cmt-head .comm-avatar {
+  width: 24px;
+  height: 24px;
+  font-size: 0.7rem;
+}
 
 .comm-time { font-size: 0.74rem; color: var(--ink-soft); }
 
@@ -2691,9 +2814,42 @@ html[data-theme="dark"] .chat-bg {
   min-height: 200px;
 }
 
-.chat-row { display: flex; }
+.chat-row { display: flex; align-items: flex-end; gap: 8px; }
 .chat-row.is-me { justify-content: flex-end; }
 .chat-row.is-bot { justify-content: flex-start; }
+
+/* 对话里的头像。自己的头像在右边，bot 的在左边，
+   靠 order 让 DOM 顺序保持「头像 → 气泡」不用改结构。 */
+.chat-avatar {
+  flex: none;
+  order: -1;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--card-border);
+  background: linear-gradient(135deg, var(--purple), var(--pink));
+  color: #fff;
+  overflow: hidden;
+}
+
+.chat-row.is-me .chat-avatar { order: 1; }
+
+.chat-avatar.is-ph,
+.chat-avatar.is-bot {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.78rem;
+  font-weight: 700;
+  line-height: 1;
+  user-select: none;
+}
+
+.chat-avatar.is-bot {
+  background: linear-gradient(135deg, #2ec4b6, #7ed6c9);
+  color: #0d181c;
+}
 
 .chat-bubble {
   position: relative;

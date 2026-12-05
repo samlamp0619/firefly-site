@@ -106,13 +106,27 @@ export async function onRequestGet(context) {
     });
   }
 
+  /* 验签过了，再回库读一次。
+     Cookie 里存的是登录那一刻的快照，头像、认证状态、QQ 后来都可能改，
+     只信 Cookie 的话用户换了头像自己看不到。SQLite 读一次 1ms 上下，不心疼。 */
+  const user = await store.get("users/" + payload.uid + ".json", { type: "json", consistency: "strong" });
+  if (!user) {
+    /* 号已经没了，别让浏览器继续拿着这个 Cookie */
+    return json({ ok: true, loggedIn: false }, 200, {
+      "Set-Cookie": "dsh_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+    });
+  }
+
   return json({
     ok: true,
     loggedIn: true,
-    uid: payload.uid,
-    sid: payload.sid,
-    username: payload.name,
-    qq: payload.qq || "",
+    uid: user.regId || payload.uid,
+    sid: user.sid || payload.sid,
+    username: user.username || payload.name,
+    email: user.email || "",
+    qq: user.qq || "",
+    avatar: user.avatar || "",
+    verified: !!user.verified,
   });
 }
 

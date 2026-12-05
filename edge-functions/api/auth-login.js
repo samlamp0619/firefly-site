@@ -133,12 +133,17 @@ export async function onRequestPost(context) {
   if (failRec) await store.delete(failKey).catch(() => {});
 
   const token = await signSession(store, {
-    uid: user.regId, sid: user.sid, name: user.username, qq: user.qq,
+    uid: user.regId, sid: user.sid, name: user.username, email: user.email || "",
+    qq: user.qq || "",
     exp: Date.now() + SESSION_DAYS * 24 * 3600 * 1000,
   });
 
   return json(
-    { ok: true, sid: user.sid, username: user.username, qq: user.qq },
+    {
+      ok: true, sid: user.sid, username: user.username,
+      email: user.email || "", qq: user.qq || "",
+      avatar: user.avatar || "", verified: !!user.verified,
+    },
     200,
     { "Set-Cookie": sessionCookie(token) }
   );
