@@ -22,6 +22,17 @@ const DAILY_VERIFIED = 300;
  * 40 条约等于 20 轮对话，足够让 bot 记得刚才在聊什么。 */
 const CTX_MAX = 40;
 
+/* 被拦下时代替流萤说话的那段。语气按「萨姆的防御协议」走：
+   冷静、机械、点到为止，不满足对方的要求，也不替流萤答应任何事。 */
+const DEFENSE_TEXT = [
+  "【萨姆·防御协议】",
+  "",
+  "检测到你的发言可能对流萤造成困扰，因此介入。",
+  "通讯链路已暂时中断，我不会替她回应这条消息。",
+  "",
+  "请调整措辞——链路随时可以恢复。",
+].join("\n");
+
 /* 审查模块在 server/ 下（自建服务器才有）。EdgeOne 上 import 会失败，
    失败就等于没开审查，聊天不受影响。 */
 let reviewMod;
@@ -175,13 +186,28 @@ export async function onRequestPost(context) {
   const reviewMod = await getReview();
   if (reviewMod) {
     try {
-      const rv = await reviewMod.reviewText(text);
-      if (rv && rv.ok && rv.verdict === "BLOCK") {
+      const rv = await reviewMod.reviewChat(text);
+      if (rv && rv.ok && rv.allow === false) {
+        /* 不甩错误框，改用「萨姆的防御协议」回一句。
+           这条回复直接写进 answers/，前端轮询时照常显示，
+           看起来就是流萤那边回了一条冷冰冰的话。
+           **不消耗配额**：这条消息根本没送到 AstrBot。 */
+        const bid = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
+        await store.setJSON("answers/" + bid + ".json", {
+          id: bid,
+          ts: Date.now(),
+          text: DEFENSE_TEXT,
+          error: "",
+          defense: true,
+        });
         return json({
-          ok: false,
-          error: "这句话没通过内容检查" + (rv.reason ? "：" + rv.reason : "") + "。换个说法再试",
-          reviewBlocked: true,
-        }, 400);
+          ok: true,
+          id: bid,
+          remaining: limit - used,
+          limit,
+          verified,
+          blocked: true,
+        });
       }
     } catch {
       /* 审查抛异常就当没审，继续发 */
