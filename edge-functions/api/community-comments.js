@@ -9,6 +9,7 @@
  * 帖子记录里只存一个 commentCount 当缓存（显示用），真实条数以这里的文件数为准。
  */
 import { getStore } from "@edgeone/pages-blob";
+import { scheduleReview, reviewStateOf } from "./community-posts.js";
 
 const STORE = "community";
 const AUTH_STORE = "users";
@@ -133,12 +134,19 @@ async function listComments(context, store) {
   const items = await Promise.all(keys.map(async k => {
     const c = await store.get(k, { type: "json", consistency: "strong" });
     if (!c) return null;
+
+    const st = reviewStateOf(c);
+    const isMine = !!(me && me.uid === c.regId);
+    if (st === "blocked") return null;
+    if (st === "pending" && !isMine) return null;
+
     const meta = await authorMeta(c.regId);
     return {
       id: c.id, ts: c.ts, name: c.name, sid: c.sid, body: c.body,
-      mine: !!(me && me.uid === c.regId),
+      mine: isMine,
       verified: meta.verified,
       avatar: meta.avatar,
+      status: st,
     };
   }));
   return json({ ok: true, loggedIn: !!me, comments: items.filter(Boolean) });
@@ -178,15 +186,24 @@ async function create(context, store) {
   }
 
   const id = newId();
-  const comment = { id, postId, ts: now, regId: me.uid, name: me.name || "匿名", sid: me.sid || "", body: text };
+  const commentKey = "comments/" + postId + "/" + now + "-" + id + ".json";
+  const comment = {
+    id, postId, ts: now, regId: me.uid, name: me.name || "匿名", sid: me.sid || "", body: text,
+    /* 和发帖一样先挂 pending，审查过了才对外可见 */
+    status: "pending",
+  };
 
   await Promise.all([
-    store.setJSON("comments/" + postId + "/" + now + "-" + id + ".json", comment),
+    store.setJSON(commentKey, comment),
     store.setJSON(postKey, Object.assign({}, post, { commentCount: existing.blobs.length + 1 })),
     store.setJSON(rlKey, Object.assign({}, rl || {}, { lastComment: now })),
   ]);
 
-  return json({ ok: true, comment: { id, ts: now, name: comment.name, sid: comment.sid, body: text, mine: true } });
+  scheduleReview(store, commentKey, text);
+
+  return json({ ok: true, comment: {
+    id, ts: now, name: comment.name, sid: comment.sid, body: text, mine: true, status: "pending",
+  } });
 }
 
 async function remove(context, store) {

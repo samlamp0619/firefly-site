@@ -31,5 +31,10 @@ EnvironmentFile=-/etc/samlamp/smtp.env
 # 头像等上传文件存哪
 Environment=SAMLAMP_UPLOADS=/srv/samlamp/uploads
 
+# ---------- 社区 AI 审查（可选） ----------
+# 也放在不会被 deploy 覆盖的独立文件里。不配就等于关掉审查，
+# 发帖照常，只是不做内容判断。
+EnvironmentFile=-/etc/samlamp/ai.env
+
 [Install]
 WantedBy=multi-user.target

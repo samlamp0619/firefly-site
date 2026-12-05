@@ -112,6 +112,7 @@
           /* 默认只露用户名；点它才去查并展开 SID + QQ */
           '<button type="button" class="comm-name" data-act="who">' + esc(p.name || "匿名") + '</button>' +
           (p.verified ? '<span class="comm-v" title="已认证">V</span>' : '') +
+          (p.status === "pending" ? '<span class="comm-pending">审核中</span>' : '') +
           '<span class="comm-who" hidden></span>' +
           '<time class="comm-time">' + esc(timeText(p.ts)) + '</time>' +
           (p.mine && !compact ? '<button type="button" class="comm-del" data-del="post">删除</button>' : '') +
@@ -232,6 +233,7 @@
               esc(c.name || "匿名") +
             '</button>' +
             (c.verified ? '<span class="comm-v" title="已认证">V</span>' : '') +
+            (c.status === "pending" ? '<span class="comm-pending">审核中</span>' : '') +
             '<span class="comm-who" hidden></span>' +
             '<time>' + esc(timeText(c.ts)) + '</time>' +
             (c.mine ? '<button type="button" class="comm-del" data-del="comment" data-cid="' + esc(c.id) + '">删除</button>' : '') +
@@ -361,6 +363,7 @@
               esc(c.name || "匿名") +
             '</button>' +
             (c.verified ? '<span class="comm-v" title="已认证">V</span>' : '') +
+            (c.status === "pending" ? '<span class="comm-pending">审核中</span>' : '') +
             '<span class="comm-who" hidden></span>' +
             '<time>刚刚</time>' +
             '<button type="button" class="comm-del" data-del="comment" data-cid="' + esc(c.id) + '">删除</button>' +
@@ -369,6 +372,14 @@
         '</div>');
       const cc = card.querySelector(".comm-cc");
       if (cc) cc.textContent = Number(cc.textContent) + 1;
+
+      /* 评论也是后台审的，几秒后把这条列表重拉一次 */
+      if (c.status === "pending") {
+        setTimeout(() => {
+          if (!openComments.has(card.dataset.id)) return;
+          loadComments(card.dataset.id).catch(() => {});
+        }, 4000);
+      }
     } catch (err) {
       setHint(err.message, "err");
     } finally {
@@ -398,6 +409,8 @@
         el.sortBtns.forEach(b => b.classList.toggle("is-active", b.dataset.sort === "new"));
         loadFeed(true);
         setHint("发布成功", "ok");
+        /* 审查是后台跑的，一两秒后回来看一眼，让「审核中」能变成正式发布 */
+        setTimeout(() => { if (!posting) loadFeed(true); }, 4000);
       } catch (err) {
         setHint(err.message, "err");
       } finally {

@@ -112,6 +112,63 @@ function newId() {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 16);
 }
 
+/* ---------- AI 审查 ---------- *
+ * 先发后审：发帖立刻返回，审查在后台跑，跑完再把状态从 pending 改掉。
+ * 审查模块放在 server/ 下（自建服务器才有），EdgeOne 上 import 会失败，
+ * 失败就等于没开这个功能，不影响发帖。
+ */
+
+let reviewMod;
+async function getReview() {
+  if (reviewMod !== undefined) return reviewMod;
+  try {
+    reviewMod = await import("../../server/review.mjs");
+  } catch {
+    reviewMod = null;
+  }
+  return reviewMod;
+}
+
+/* pending 超过这么久就当通过 —— 进程重启丢了后台任务也不至于把帖子永久藏住 */
+const PENDING_GRACE_MS = 10 * 60 * 1000;
+
+export function reviewStateOf(p) {
+  const s = String((p && p.status) || "ok");
+  if (s === "pending" && Date.now() - Number((p && p.ts) || 0) > PENDING_GRACE_MS) return "ok";
+  return s;
+}
+
+/* 不 await：请求已经返回了，Node 会继续把这条后台任务跑完 */
+export async function scheduleReview(store, key, text) {
+  const mod = await getReview();
+  if (!mod) return;
+
+  let rec;
+  try {
+    rec = await mod.reviewText(text);
+  } catch (e) {
+    rec = { ok: false, verdict: "PASS", reason: "", error: String((e && e.message) || e) };
+  }
+
+  try {
+    const cur = await store.get(key, { type: "json", consistency: "strong" });
+    if (!cur) return;
+    const next = Object.assign({}, cur, {
+      status: rec.verdict === "BLOCK" ? "blocked" : "ok",
+      reviewReason: rec.reason || "",
+      reviewAt: new Date().toISOString(),
+      reviewSkipped: rec.verdict === "SKIP",
+      reviewError: rec.ok ? "" : String(rec.error || "").slice(0, 200),
+    });
+    await store.setJSON(key, next);
+    console.log("[审查] " + key + " → " + next.status +
+      (next.reviewReason ? "（" + next.reviewReason + "）" : "") +
+      (next.reviewError ? " [异常 " + next.reviewError.slice(0, 60) + "]" : ""));
+  } catch (e) {
+    console.error("[审查] 写回失败：" + ((e && e.message) || e));
+  }
+}
+
 /* 作者信息（黄V + 头像）：同一个作者在一页里只查一次。
    以前只查 verified，现在顺手把头也带上——反正读的是同一条记录。 */
 const AUTHOR_CACHE = new Map();
@@ -146,6 +203,12 @@ async function feed(context, store) {
     const p = await store.get(key, { type: "json", consistency: "strong" });
     if (!p) return null;
 
+    /* 审查状态：被拦下的谁都不给看；审核中的只有作者自己能看 */
+    const st = reviewStateOf(p);
+    const isMine = !!(me && me.uid === p.regId);
+    if (st === "blocked") return null;
+    if (st === "pending" && !isMine) return null;
+
     /* 点赞数直接从 likes/<id>/ 下的文件数出来——不存计数器，
        所以永远准确，也不会因为并发丢掉某一票。 */
     let likeCount = 0;
@@ -166,9 +229,11 @@ async function feed(context, store) {
       likeCount,
       commentCount: Number(p.commentCount) || 0,
       liked,
-      mine: !!(me && me.uid === p.regId),
+      mine: isMine,
       verified: meta.verified,
       avatar: meta.avatar,
+      status: st,
+      reviewReason: p.reviewReason || "",
       regId: p.regId,
     };
   }));
@@ -203,20 +268,26 @@ async function create(context, store) {
   }
 
   const id = newId();
+  const postKey = "posts/" + now + "-" + id + ".json";
   const post = {
     id, ts: now,
     regId: me.uid, name: me.name || "匿名", sid: me.sid || "",
     body: text, commentCount: 0,
+    /* 先挂 pending：作者自己看得到，别人等审查过了才看得到 */
+    status: "pending",
   };
 
   await Promise.all([
-    store.setJSON("posts/" + now + "-" + id + ".json", post),
+    store.setJSON(postKey, post),
     store.setJSON(rlKey, Object.assign({}, rl || {}, { lastPost: now })),
   ]);
 
+  /* 后台审，等它返回就太慢了 */
+  scheduleReview(store, postKey, text);
+
   return json({ ok: true, post: {
     id, ts: now, name: post.name, sid: post.sid, body: text,
-    likeCount: 0, commentCount: 0, liked: false, mine: true,
+    likeCount: 0, commentCount: 0, liked: false, mine: true, status: "pending",
   } });
 }
 

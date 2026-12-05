@@ -2519,6 +2519,18 @@ body.auth-open { overflow: hidden; }
   font-size: 0.7rem;
 }
 
+/* 审核中的标记：只有作者自己能看到自己的待审内容 */
+.comm-pending {
+  font-size: 0.67rem;
+  line-height: 1.5;
+  padding: 1px 7px;
+  border-radius: 999px;
+  color: #d68a1e;
+  background: rgba(214, 138, 30, 0.12);
+  border: 1px solid rgba(214, 138, 30, 0.3);
+  white-space: nowrap;
+}
+
 .comm-time { font-size: 0.74rem; color: var(--ink-soft); }
 
 .comm-del {

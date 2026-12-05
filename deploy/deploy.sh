@@ -107,6 +107,24 @@ SMTPEOF
 else
 	echo "    /etc/samlamp/smtp.env 已存在，保持不动"
 fi
+
+# 社区 AI 审查的 key，同样只在不存在时创建
+if [ ! -f /etc/samlamp/ai.env ]; then
+	cat > /etc/samlamp/ai.env <<'AIEOF'
+# 社区内容审查（DeepSeek）。填完执行：
+#   systemctl daemon-reload && systemctl restart samlamp
+# 不填就等于关掉审查：发帖照常，只是不做内容判断。
+#
+# 去 https://platform.deepseek.com 拿 key（sk- 开头）
+#SAMLAMP_DEEPSEEK_KEY=sk-xxxxxxxxxxxxxxxx
+#SAMLAMP_DEEPSEEK_BASE=https://api.deepseek.com
+#SAMLAMP_DEEPSEEK_MODEL=deepseek-chat
+AIEOF
+	chmod 600 /etc/samlamp/ai.env
+	echo "    /etc/samlamp/ai.env 已创建（还没填 DeepSeek key）"
+else
+	echo "    /etc/samlamp/ai.env 已存在，保持不动"
+fi
 install -m 644 deploy/samlamp.service /etc/systemd/system/samlamp.service
 systemctl daemon-reload
 systemctl enable samlamp >/dev/null 2>&1 || true
