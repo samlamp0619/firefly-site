@@ -117,6 +117,17 @@ export async function onRequestGet(context) {
     });
   }
 
+  /* 改过密码之后，签发时间早于 pwdAt 的会话一律失效。
+     没有 iat 的是老版会话（改密码前就发出去的），同样作废。 */
+  if (user.pwdAt) {
+    const iat = Number(payload.iat) || 0;
+    if (iat < Number(user.pwdAt)) {
+      return json({ ok: true, loggedIn: false }, 200, {
+        "Set-Cookie": "dsh_session=; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=0",
+      });
+    }
+  }
+
   return json({
     ok: true,
     loggedIn: true,

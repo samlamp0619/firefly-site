@@ -2119,6 +2119,53 @@ body.auth-open { overflow: hidden; }
   cursor: not-allowed;
 }
 
+/* 登录表单底部的「忘记密码 / 返回登录」 */
+.auth-links {
+  margin-top: 6px;
+  text-align: center;
+}
+
+.auth-link {
+  font: inherit;
+  font-size: 0.78rem;
+  color: var(--ink-soft);
+  background: none;
+  border: none;
+  padding: 6px 8px;
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--card-border);
+  transition: color 0.2s, text-decoration-color 0.2s;
+}
+
+.auth-link:hover { color: var(--purple); text-decoration-color: currentColor; }
+.auth-link[hidden] { display: none !important; }
+
+/* 编辑资料 */
+.acct-edit-form {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  margin: 14px 0 12px;
+  padding: 16px;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px dashed var(--card-border);
+}
+
+.acct-edit-form[hidden] { display: none !important; }
+
+.acct-edit-actions {
+  display: flex;
+  gap: 10px;
+}
+
+.acct-edit-actions .btn {
+  flex: 1;
+  justify-content: center;
+}
+
 /* 已登录：头像 + 昵称 */
 .acct-profile {
   display: flex;

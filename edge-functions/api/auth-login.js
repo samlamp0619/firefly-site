@@ -135,6 +135,9 @@ export async function onRequestPost(context) {
   const token = await signSession(store, {
     uid: user.regId, sid: user.sid, name: user.username, email: user.email || "",
     qq: user.qq || "",
+    /* iat 是「这个会话什么时候签发的」，改密码后会拿它和 pwdAt 比，
+       比 pwdAt 早的会话一律失效 */
+    iat: Date.now(),
     exp: Date.now() + SESSION_DAYS * 24 * 3600 * 1000,
   });
 

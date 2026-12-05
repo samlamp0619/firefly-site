@@ -58,18 +58,18 @@
         </div>
 
         <form class="auth-form" id="acct-form" novalidate>
-          <label class="auth-field">
+          <label class="auth-field" id="acct-account-field">
             <span class="auth-label" id="acct-account-label">用户名<i class="auth-req">*</i></span>
             <input type="text" id="acct-account" autocomplete="username" maxlength="40" placeholder="注册时填的用户名" />
           </label>
 
-          <!-- 注册才显示：邮箱 -->
+          <!-- 注册 / 重设密码时显示：邮箱 -->
           <label class="auth-field" id="acct-email-field" hidden>
             <span class="auth-label">邮箱<i class="auth-req">*</i></span>
             <input type="email" id="acct-email" autocomplete="email" maxlength="120" placeholder="you@example.com" />
           </label>
 
-          <!-- 注册才显示：验证码 -->
+          <!-- 注册 / 重设密码时显示：验证码 -->
           <div class="auth-field" id="acct-code-field" hidden>
             <span class="auth-label">验证码<i class="auth-req">*</i></span>
             <div class="auth-code-row">
@@ -91,6 +91,11 @@
 
           <p class="auth-msg" id="acct-msg" role="status"></p>
           <button type="submit" class="btn btn-primary auth-submit" id="acct-submit">登录账号</button>
+
+          <div class="auth-links">
+            <button type="button" class="auth-link" id="acct-forgot">忘记密码？</button>
+            <button type="button" class="auth-link" id="acct-back-login" hidden>← 返回登录</button>
+          </div>
         </form>
       </div>
 
@@ -119,6 +124,44 @@
           <div><dt>QQ 号</dt><dd id="acct-user-qq">—</dd></div>
         </dl>
         <p class="auth-note" id="acct-avatar-msg" role="status"></p>
+
+        <button type="button" class="btn btn-ghost auth-submit" id="acct-edit-toggle">编辑资料</button>
+
+        <!-- 编辑资料：默认收起 -->
+        <form class="acct-edit-form" id="acct-edit-form" hidden novalidate>
+          <label class="auth-field">
+            <span class="auth-label">用户名<i class="auth-req">*</i></span>
+            <input type="text" id="edit-username" maxlength="20" autocomplete="nickname" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">QQ 号</span>
+            <input type="text" id="edit-qq" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="不填就是清除绑定" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">邮箱</span>
+            <input type="email" id="edit-email" maxlength="120" autocomplete="email" />
+          </label>
+
+          <!-- 邮箱改了才出现 -->
+          <div class="auth-field" id="edit-code-field" hidden>
+            <span class="auth-label">新邮箱验证码<i class="auth-req">*</i></span>
+            <div class="auth-code-row">
+              <input type="text" id="edit-code" inputmode="numeric" autocomplete="one-time-code"
+                maxlength="6" placeholder="新邮箱收到的 6 位" />
+              <button type="button" class="btn btn-ghost auth-code-btn" id="edit-send-code">发验证码</button>
+            </div>
+          </div>
+
+          <p class="auth-msg" id="edit-msg" role="status"></p>
+
+          <div class="acct-edit-actions">
+            <button type="button" class="btn btn-ghost" id="edit-cancel">取消</button>
+            <button type="submit" class="btn btn-primary" id="edit-save">保存</button>
+          </div>
+        </form>
+
         <button type="button" class="btn btn-ghost auth-submit" id="acct-logout">退出登录</button>
       </div>
     </section>

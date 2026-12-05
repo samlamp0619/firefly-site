@@ -55,14 +55,16 @@
 
   const next = new URLSearchParams(location.search).get("next") || "";
 
-  /* 允许 settings.html?mode=register 直接落在注册页签 */
-  if (new URLSearchParams(location.search).get("mode") === "register") mode = "register";
+  /* settings.html?mode=register / ?mode=reset 可以直接落在对应页签 */
+  const initialMode = new URLSearchParams(location.search).get("mode");
+  if (initialMode === "register" || initialMode === "reset") mode = initialMode;
 
   function applyMode(m) {
     mode = m;
 
     /* 早退：元素缺失时直接返回，别在事件里抛异常导致按钮看起来没反应 */
     const tabs = Array.from(document.querySelectorAll(".auth-tab"));
+    const accountField = $("acct-account-field");
     const accountLabel = $("acct-account-label");
     const accountInput = $("acct-account");
     const qqField = $("acct-qq-field");
@@ -71,29 +73,42 @@
     const passwordLabel = $("acct-password-label");
     const passwordInput = $("acct-password");
     const submit = $("acct-submit");
+    const forgotBtn = $("acct-forgot");
+    const backBtn = $("acct-back-login");
     if (!accountInput || !submit) return;
 
+    const isReg = m === "register";
+    const isReset = m === "reset";
+
     tabs.forEach(t => {
-      const on = t.dataset.mode === m;
+      /* 重设密码不算一个页签，那会儿两个 tab 都不点亮 */
+      const on = !isReset && t.dataset.mode === m;
       t.classList.toggle("is-active", on);
       t.setAttribute("aria-selected", on ? "true" : "false");
     });
 
-    const isReg = m === "register";
     /* 必填项用红 * 标出来，不再用一行小字解释「这个要填什么」。
        注意用 innerHTML：textContent 会把 <i> 一起清掉。 */
     if (accountLabel) accountLabel.innerHTML = '用户名<i class="auth-req">*</i>';
     accountInput.autocomplete = isReg ? "nickname" : "username";
     accountInput.placeholder = isReg ? "2~20 个字，注册后不能改" : "注册时填的用户名";
 
-    /* 邮箱、验证码、QQ 都只在注册时出现 */
-    if (emailField) emailField.hidden = !isReg;
-    if (codeField) codeField.hidden = !isReg;
+    /* 重设密码不需要用户名，改看邮箱 */
+    if (accountField) accountField.hidden = isReset;
+    if (emailField) emailField.hidden = !(isReg || isReset);
+    if (codeField) codeField.hidden = !(isReg || isReset);
     if (qqField) qqField.hidden = !isReg;
 
-    if (passwordLabel) passwordLabel.innerHTML = '密码<i class="auth-req">*</i>';
-    if (passwordInput) passwordInput.autocomplete = isReg ? "new-password" : "current-password";
-    submit.textContent = isReg ? "注册账号" : "登录账号";
+    if (passwordLabel) {
+      passwordLabel.innerHTML = (isReset ? "新密码" : "密码") + '<i class="auth-req">*</i>';
+    }
+    if (passwordInput) {
+      passwordInput.autocomplete = (isReg || isReset) ? "new-password" : "current-password";
+    }
+
+    submit.textContent = isReset ? "重设密码" : (isReg ? "注册账号" : "登录账号");
+    if (forgotBtn) forgotBtn.hidden = isReset;
+    if (backBtn) backBtn.hidden = !isReset;
     setMsg("");
   }
 
@@ -144,6 +159,133 @@
       btn.disabled = false;
       btn.textContent = original;
       setMsg(err && err.message ? err.message : "没发出去，稍后再试", "err");
+    }
+  }
+
+  /* ---------- 编辑资料 ---------- */
+
+  let editBusy = false;
+
+  function editMsg(text, kind) {
+    const el = $("edit-msg");
+    if (!el) return;
+    el.textContent = text || "";
+    el.className = "auth-msg" + (kind ? " is-" + kind : "");
+  }
+
+  function openEdit() {
+    const form = $("acct-edit-form");
+    const toggle = $("acct-edit-toggle");
+    const user = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
+    if (!form) return;
+
+    const u = $("edit-username");
+    const q = $("edit-qq");
+    const e = $("edit-email");
+    if (u) u.value = user.username || "";
+    if (q) q.value = user.qq || "";
+    if (e) e.value = user.email || "";
+
+    const codeField = $("edit-code-field");
+    if (codeField) codeField.hidden = true;
+    const c = $("edit-code");
+    if (c) c.value = "";
+
+    editMsg("");
+    form.hidden = false;
+    if (toggle) toggle.hidden = true;
+    if (u) u.focus();
+  }
+
+  function closeEdit() {
+    const form = $("acct-edit-form");
+    const toggle = $("acct-edit-toggle");
+    if (form) form.hidden = true;
+    if (toggle) toggle.hidden = false;
+    editMsg("");
+  }
+
+  async function onEditSubmit(e) {
+    e.preventDefault();
+    if (editBusy) return;
+
+    const user = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
+    const username = (($("edit-username") || {}).value || "").trim();
+    const qq = (($("edit-qq") || {}).value || "").trim();
+    const email = (($("edit-email") || {}).value || "").trim();
+    const code = (($("edit-code") || {}).value || "").trim();
+
+    /* 只把真正变了的字段发上去 */
+    const payload = {};
+    if (username !== (user.username || "")) payload.username = username;
+    if (qq !== String(user.qq || "")) payload.qq = qq;
+    if (email.toLowerCase() !== String(user.email || "").toLowerCase()) {
+      payload.email = email;
+      payload.code = code;
+    }
+
+    if (!Object.keys(payload).length) {
+      editMsg("没改任何东西", "err");
+      return;
+    }
+
+    editBusy = true;
+    const save = $("edit-save");
+    if (save) save.disabled = true;
+    editMsg("正在保存…", "wait");
+
+    try {
+      const r = await api("/api/profile", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      const nextUser = Object.assign({}, user, r.user || {});
+      if (window.DSH_AUTH) window.DSH_AUTH.apply(nextUser);
+      closeEdit();
+      syncAccount(nextUser);
+      setMsg("资料已更新", "ok");
+    } catch (err) {
+      editMsg(err && err.message ? err.message : "没保存成，稍后再试", "err");
+    } finally {
+      editBusy = false;
+      if (save) save.disabled = false;
+    }
+  }
+
+  /* 邮箱一改就露出验证码那一行 */
+  function onEditEmailInput() {
+    const user = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
+    const el = $("edit-email");
+    const codeField = $("edit-code-field");
+    if (!el || !codeField) return;
+    const changed = (el.value || "").trim().toLowerCase() !== String(user.email || "").toLowerCase();
+    codeField.hidden = !changed;
+  }
+
+  async function onEditSendCode() {
+    const btn = $("edit-send-code");
+    const email = (($("edit-email") || {}).value || "").trim();
+    if (!btn) return;
+    if (!email) return editMsg("先填新邮箱", "err");
+
+    const original = "发验证码";
+    btn.disabled = true;
+    btn.textContent = "发送中…";
+
+    try {
+      const r = await api("/api/auth-send-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email }),
+      });
+      editMsg("验证码已发到 " + email + "，10 分钟内有效", "ok");
+      startCooldown(btn, original, Number(r.cooldown) || 60);
+    } catch (err) {
+      btn.disabled = false;
+      btn.textContent = original;
+      editMsg(err && err.message ? err.message : "没发出去，稍后再试", "err");
     }
   }
 
@@ -414,6 +556,35 @@
     submit.disabled = true;
 
     try {
+      if (mode === "reset") {
+        const email = (($("acct-email") || {}).value || "").trim();
+        const code = (($("acct-code") || {}).value || "").trim();
+
+        if (!email) throw new Error("填一下注册时用的邮箱");
+        if (!/^\d{6}$/.test(code)) throw new Error("验证码是 6 位数字，看看邮件");
+
+        setMsg("正在重设…", "wait");
+
+        const data = await api("/api/auth-reset", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email, code, password }),
+        });
+
+        passwordInput.value = "";
+        const codeEl = $("acct-code");
+        if (codeEl) codeEl.value = "";
+
+        /* 切回登录页签，并把用户名替他填好（邮箱对应的那个） */
+        applyMode("login");
+        if (data && data.username) {
+          accountInput.value = data.username;
+          passwordInput.focus();
+        }
+        setMsg("密码改好了，用新密码登录", "ok");
+        return;
+      }
+
       if (mode === "register") {
         const email = (($("acct-email") || {}).value || "").trim();
         const code = (($("acct-code") || {}).value || "").trim();
@@ -489,6 +660,22 @@
 
   const sendBtn = $("acct-send-code");
   if (sendBtn) sendBtn.addEventListener("click", onSendCode);
+
+  const forgotBtn = $("acct-forgot");
+  if (forgotBtn) forgotBtn.addEventListener("click", () => applyMode("reset"));
+  const backLoginBtn = $("acct-back-login");
+  if (backLoginBtn) backLoginBtn.addEventListener("click", () => applyMode("login"));
+
+  const editToggle = $("acct-edit-toggle");
+  if (editToggle) editToggle.addEventListener("click", openEdit);
+  const editCancel = $("edit-cancel");
+  if (editCancel) editCancel.addEventListener("click", closeEdit);
+  const editForm = $("acct-edit-form");
+  if (editForm) editForm.addEventListener("submit", onEditSubmit);
+  const editEmailInput = $("edit-email");
+  if (editEmailInput) editEmailInput.addEventListener("input", onEditEmailInput);
+  const editSendBtn = $("edit-send-code");
+  if (editSendBtn) editSendBtn.addEventListener("click", onEditSendCode);
 
   const pickBtn = $("acct-avatar-pick");
   if (pickBtn) pickBtn.addEventListener("click", onPickAvatar);

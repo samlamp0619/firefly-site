@@ -254,6 +254,7 @@ export async function onRequestPost(context) {
   /* --- 6. 直接发登录态，不用再登一次 --- */
   const token = await signSession(store, {
     uid: regId, sid, name: username, email, qq,
+    iat: Date.now(),
     exp: Date.now() + SESSION_DAYS * 24 * 3600 * 1000,
   });
 
