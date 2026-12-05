@@ -82,6 +82,31 @@ chmod 750 "$DATA"
 # 头像等上传文件放这里，和 app 目录分开，git clean 不会碰到
 mkdir -p /srv/samlamp/uploads/avatars
 chmod 755 /srv/samlamp/uploads /srv/samlamp/uploads/avatars
+
+# SMTP 配置单独存一份，**已存在就不动**，升级代码不会把授权码冲掉
+mkdir -p /etc/samlamp
+if [ ! -f /etc/samlamp/smtp.env ]; then
+	cat > /etc/samlamp/smtp.env <<'SMTPEOF'
+# 注册验证码的发件配置。填完执行：
+#   systemctl daemon-reload && systemctl restart samlamp
+# 不填也能跑，只是注册时会提示「邮件服务还没配置」。
+#
+# QQ 邮箱：设置 → 账户 → 开启 SMTP，拿到「授权码」（不是登录密码）
+# 163 邮箱：设置 → POP3/SMTP/IMAP → 开启，同样用授权码
+#
+# 去掉下面几行前面的 # 再填值。
+#SAMLAMP_SMTP_HOST=smtp.qq.com
+#SAMLAMP_SMTP_PORT=465
+#SAMLAMP_SMTP_USER=你的账号@qq.com
+#SAMLAMP_SMTP_PASS=授权码
+#SAMLAMP_SMTP_FROM=你的账号@qq.com
+#SAMLAMP_SMTP_NAME=萨姆萤光灯
+SMTPEOF
+	chmod 600 /etc/samlamp/smtp.env
+	echo "    /etc/samlamp/smtp.env 已创建（还没填 SMTP）"
+else
+	echo "    /etc/samlamp/smtp.env 已存在，保持不动"
+fi
 install -m 644 deploy/samlamp.service /etc/systemd/system/samlamp.service
 systemctl daemon-reload
 systemctl enable samlamp >/dev/null 2>&1 || true
