@@ -22,6 +22,19 @@ const DAILY_VERIFIED = 300;
  * 40 条约等于 20 轮对话，足够让 bot 记得刚才在聊什么。 */
 const CTX_MAX = 40;
 
+/* 审查模块在 server/ 下（自建服务器才有）。EdgeOne 上 import 会失败，
+   失败就等于没开审查，聊天不受影响。 */
+let reviewMod;
+async function getReview() {
+  if (reviewMod !== undefined) return reviewMod;
+  try {
+    reviewMod = await import("../../server/review.mjs");
+  } catch {
+    reviewMod = null;
+  }
+  return reviewMod;
+}
+
 const enc = new TextEncoder();
 
 function json(obj, status = 200) {
@@ -154,6 +167,26 @@ export async function onRequestPost(context) {
 
   const id = crypto.randomUUID().replace(/-/g, "").slice(0, 16);
   const now = Date.now();
+
+  /* 内容审查。和社区不一样，聊天这边**必须同步拦**：
+     消息一旦进了队列，桥接脚本就会拿去问 AstrBot，
+     事后再撤回没有意义。所以宁可让用户多等半秒。
+     审查本身失败（网络、额度）就放行，不能因为审核服务挂了就把聊天掐死。 */
+  const reviewMod = await getReview();
+  if (reviewMod) {
+    try {
+      const rv = await reviewMod.reviewText(text);
+      if (rv && rv.ok && rv.verdict === "BLOCK") {
+        return json({
+          ok: false,
+          error: "这句话没通过内容检查" + (rv.reason ? "：" + rv.reason : "") + "。换个说法再试",
+          reviewBlocked: true,
+        }, 400);
+      }
+    } catch {
+      /* 审查抛异常就当没审，继续发 */
+    }
+  }
 
   /* 上下文轮次：跨天不清零，按条数算——「聊得够多了就重置」才对。
      读一次 ctx 记录，写回合并进下面的 Promise.all，不多花一次往返。 */
