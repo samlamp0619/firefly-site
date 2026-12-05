@@ -55,6 +55,9 @@
 
   const next = new URLSearchParams(location.search).get("next") || "";
 
+  /* 允许 settings.html?mode=register 直接落在注册页签 */
+  if (new URLSearchParams(location.search).get("mode") === "register") mode = "register";
+
   function applyMode(m) {
     mode = m;
 
