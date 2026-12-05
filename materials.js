@@ -24,7 +24,6 @@
       cover: "assets/materials/piruwo.jpg",
       file: "assets/materials/piruwo.jpg",
       filename: "譬如我-视频素材.png",
-      desc: "1920×1080 · 干净无字幕",
       tags: ["背景", "翻唱用"],
       note: "12-04 发稿",
     },
@@ -73,7 +72,8 @@
         cover + coverInner + coverClose +
         '<div class="material-body">' +
           "<h3>" + esc(m.title) + "</h3>" +
-          '<p class="material-desc">' + esc(m.desc || "") + "</p>" +
+          /* desc 是可选的，没写就不占那一行 */
+          (m.desc ? '<p class="material-desc">' + esc(m.desc) + "</p>" : "") +
           (tags ? '<div class="material-tags">' + tags + "</div>" : "") +
           action +
         "</div>" +

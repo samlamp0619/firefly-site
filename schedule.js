@@ -297,7 +297,8 @@
     } else if (status === "已发布") {
       tail = '<p class="detail-soon">已经发布了，B 站直链还在补～</p>';
     } else {
-      tail = '<p class="detail-soon">还没有发布，到时候会在这里放上 B 站直链～</p>';
+      /* 没发布也没直链，就不用再多说一句 */
+      tail = "";
     }
     html += tail;
 

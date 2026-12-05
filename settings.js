@@ -80,7 +80,9 @@
     });
 
     const isReg = m === "register";
-    if (accountLabel) accountLabel.textContent = "用户名";
+    /* 必填项用红 * 标出来，不再用一行小字解释「这个要填什么」。
+       注意用 innerHTML：textContent 会把 <i> 一起清掉。 */
+    if (accountLabel) accountLabel.innerHTML = '用户名<i class="auth-req">*</i>';
     accountInput.autocomplete = isReg ? "nickname" : "username";
     accountInput.placeholder = isReg ? "2~20 个字，注册后不能改" : "注册时填的用户名";
 
@@ -89,11 +91,7 @@
     if (codeField) codeField.hidden = !isReg;
     if (qqField) qqField.hidden = !isReg;
 
-    if (passwordLabel) {
-      passwordLabel.innerHTML = isReg
-        ? '密码<span class="auth-hint">至少 8 位，忘了只能找站主重置</span>'
-        : "密码";
-    }
+    if (passwordLabel) passwordLabel.innerHTML = '密码<i class="auth-req">*</i>';
     if (passwordInput) passwordInput.autocomplete = isReg ? "new-password" : "current-password";
     submit.textContent = isReg ? "注册账号" : "登录账号";
     setMsg("");

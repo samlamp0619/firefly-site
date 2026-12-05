@@ -2052,6 +2052,14 @@ body.auth-open { overflow: hidden; }
   color: var(--ink-soft);
 }
 
+/* 必填标记：跟投稿表单里的红色星号一个颜色 */
+.auth-req {
+  font-style: normal;
+  margin-left: 2px;
+  color: #e2574c;
+  font-weight: 700;
+}
+
 .auth-field input {
   width: 100%;
   font: inherit;
