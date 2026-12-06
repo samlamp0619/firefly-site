@@ -2989,15 +2989,17 @@ html[data-theme="dark"] .chat-bg {
   min-height: 200px;
 }
 
-.chat-row { display: flex; align-items: flex-end; gap: 8px; }
+.chat-row { display: flex; align-items: flex-start; gap: 8px; }
 .chat-row.is-me { justify-content: flex-end; }
 .chat-row.is-bot { justify-content: flex-start; }
 
 /* 对话里的头像。自己的头像在右边，bot 的在左边，
-   靠 order 让 DOM 顺序保持「头像 → 气泡」不用改结构。 */
+   靠 order 让 DOM 顺序保持「头像 → 气泡」不用改结构。
+   顶部对齐：气泡长的时候头像贴底会离内容太远。 */
 .chat-avatar {
   flex: none;
   order: -1;
+  margin-top: 3px;
   width: 30px;
   height: 30px;
   border-radius: 50%;
