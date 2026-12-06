@@ -66,13 +66,19 @@ async function loadRoutes() {
 
 /* ---------- 请求体 ---------- */
 
+/* 12MB 是这么算出来的：
+ *   附件上限 8MB（upload.js 里卡的）→ base64 后约 10.7MB → 留点余量。
+ * 以前这里写死 2MB，结果传任何像样的图片都被这层挡在门外，
+ * 连 upload.js 都进不去。单进程并发低，12MB 的缓冲可以接受。 */
+const MAX_BODY = 12 * 1024 * 1024;
+
 function readBody(req) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on("data", c => {
       size += c.length;
-      if (size > 2 * 1024 * 1024) {       // 2MB 上限，防大包
+      if (size > MAX_BODY) {
         reject(new Error("请求体太大"));
         req.destroy();
         return;
@@ -174,6 +180,17 @@ async function handle(req, res) {
 
     console.log(`  ${req.method} ${path} ${response.status} ${Date.now() - started}ms`);
   } catch (e) {
+    const msg = String((e && e.message) || e);
+
+    /* 请求体超限不该报 500：这是用户传了个大文件，不是服务器坏了。
+       返回 413 + 一句人话，前端才能给对提示。 */
+    if (msg === "请求体太大") {
+      console.log(`  ${req.method} ${path} 413 请求体超限`);
+      res.writeHead(413, { "Content-Type": "application/json; charset=utf-8" });
+      res.end(JSON.stringify({ ok: false, error: "这个文件太大了，换个小的试试" }));
+      return;
+    }
+
     console.error(`  ${req.method} ${path} 500 —`, e && e.stack ? e.stack.split("\n")[0] : e);
     res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: false, error: "服务器内部错误" }));
