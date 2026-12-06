@@ -3012,8 +3012,7 @@ html[data-theme="dark"] .chat-bg {
 
 .chat-row.is-me .chat-avatar { order: 1; }
 
-.chat-avatar.is-ph,
-.chat-avatar.is-bot {
+.chat-avatar.is-ph {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3021,11 +3020,6 @@ html[data-theme="dark"] .chat-bg {
   font-weight: 700;
   line-height: 1;
   user-select: none;
-}
-
-.chat-avatar.is-bot {
-  background: linear-gradient(135deg, #2ec4b6, #7ed6c9);
-  color: #0d181c;
 }
 
 .chat-bubble {

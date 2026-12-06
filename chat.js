@@ -80,16 +80,14 @@
     const tag = (opts && opts.tag) ? '<span class="chat-tag">' + esc(opts.tag) + "</span>" : "";
     const pending = (opts && opts.pending) ? ' is-pending' : "";
 
-    /* 自己的头像跟着账号走；bot 那头固定一个「萤」字。
-       没有头像时用首字占位，不额外请求图片。 */
-    let av;
+    /* 只有自己那侧带头像。流萤和萨姆都不显示——
+       她们本来就没有"社交形象"，去掉之后气泡更宽，长回复更好读。 */
+    let av = "";
     if (role === "me") {
       const meAvatar = (window.__auth && window.__auth.avatar) || "";
       av = meAvatar
         ? '<img class="chat-avatar" src="' + esc(meAvatar) + '" alt="" />'
         : '<span class="chat-avatar is-ph">' + esc(((window.__auth && window.__auth.username) || "我").slice(0, 1)) + "</span>";
-    } else {
-      av = '<span class="chat-avatar is-bot">萤</span>';
     }
 
     return '<div class="chat-row ' + cls + pending + '">' +
