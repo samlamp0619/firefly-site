@@ -1,4 +1,4 @@
-﻿# AstrBot 聊天桥接
+# AstrBot 聊天桥接
 # ------------------------------------------------------------
 # 跑在部署 AstrBot 的那台电脑上。它主动去网站取待回答的消息，
 # 本地问 AstrBot，再把答案送回网站 —— 全程不需要任何入站连接，
@@ -100,11 +100,107 @@ function Invoke-Utf8 {
     return [System.Text.Encoding]::UTF8.GetString($bytes)
 }
 
+# ---------- 附件 ----------
+
+# 扩展名 → MIME。AstrBot 靠它决定 attachment.type，
+# 填错了图片会被当成普通文件，模型就不当图看了。
+function Get-MimeByExt([string]$Ext) {
+    switch ($Ext.ToLower()) {
+        ".jpg"  { "image/jpeg" }
+        ".jpeg" { "image/jpeg" }
+        ".png"  { "image/png" }
+        ".gif"  { "image/gif" }
+        ".webp" { "image/webp" }
+        ".pdf"  { "application/pdf" }
+        ".txt"  { "text/plain" }
+        ".md"   { "text/markdown" }
+        ".docx" { "application/vnd.openxmlformats-officedocument.wordprocessingml.document" }
+        ".xlsx" { "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" }
+        ".zip"  { "application/zip" }
+        default { "application/octet-stream" }
+    }
+}
+
+# 从网站把附件下到本地临时目录
+function Save-RemoteAttachment([string]$Url, [string]$Dir, [string]$Name) {
+    if (-not (Test-Path $Dir)) { New-Item -ItemType Directory -Path $Dir -Force | Out-Null }
+    $safe = if ($Name) { [System.IO.Path]::GetFileName($Name) } else { "" }
+    if (-not $safe) { $safe = "attachment" }
+    $dst = Join-Path $Dir $safe
+    $null = Invoke-WebRequest -Uri $Url -OutFile $dst -UseBasicParsing -TimeoutSec 60
+    return $dst
+}
+
+# 上传给 AstrBot 换一个 attachment_id。
+# PowerShell 5.1 没有 Invoke-RestMethod -Form，只能手搓 multipart。
+function Send-AstrBotFile([string]$LocalPath) {
+    Add-Type -AssemblyName System.Net.Http -ErrorAction SilentlyContinue
+
+    $client = New-Object System.Net.Http.HttpClient
+    $client.Timeout = [TimeSpan]::FromSeconds(120)
+    $client.DefaultRequestHeaders.Authorization =
+        New-Object System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", $AstrKey)
+
+    $form = New-Object System.Net.Http.MultipartFormDataContent
+    try {
+        $bytes = [System.IO.File]::ReadAllBytes($LocalPath)
+        $part = New-Object System.Net.Http.ByteArrayContent -ArgumentList (,$bytes)
+        $part.Headers.ContentType =
+            [System.Net.Http.Headers.MediaTypeHeaderValue]::Parse((Get-MimeByExt ([System.IO.Path]::GetExtension($LocalPath))))
+        $form.Add($part, "file", [System.IO.Path]::GetFileName($LocalPath))
+
+        $resp = $client.PostAsync("$AstrUrl/api/v1/file", $form).Result
+        $body = $resp.Content.ReadAsStringAsync().Result
+
+        if (-not $resp.IsSuccessStatusCode) {
+            $head = $body.Substring(0, [Math]::Min(200, $body.Length))
+            throw ("上传失败 " + [int]$resp.StatusCode + "：" + $head)
+        }
+
+        $j = $body | ConvertFrom-Json
+        if (-not $j.data -or -not $j.data.attachment_id) { throw ("返回里没有 attachment_id：" + $body) }
+        return @{ id = $j.data.attachment_id; type = $j.data.type; name = $j.data.filename }
+    }
+    finally {
+        $form.Dispose()
+        $client.Dispose()
+    }
+}
+
 # ---------- 调 AstrBot ----------
 # 返回 @{ text = "..."; error = "" }
-function Ask-AstrBot([string]$Text, [string]$Username, [string]$SessionId) {
+function Ask-AstrBot([string]$Text, [string]$Username, [string]$SessionId, $Attachments) {
+    # 有附件就走三步：下载 → 上传给 AstrBot 换 id → message 拼成 parts 数组。
+    # 附件这一步失败不能把整条文字消息也弄丢，所以出错就退回纯文本。
+    $parts = $null
+    if ($Attachments -and @($Attachments).Count -gt 0) {
+        $tmpDir = Join-Path $env:TEMP ("astrbot-att-" + [Guid]::NewGuid().ToString("N").Substring(0, 8))
+        try {
+            $ids = New-Object System.Collections.ArrayList
+            foreach ($a in @($Attachments)) {
+                $local = Save-RemoteAttachment -Url ($Site + $a.url) -Dir $tmpDir -Name $a.name
+                $got = Send-AstrBotFile -LocalPath $local
+                [void]$ids.Add($got)
+                Log ("  附件 " + $got.name + " → " + $got.type) "DarkGray"
+            }
+            if ($ids.Count -gt 0) {
+                $parts = New-Object System.Collections.ArrayList
+                if ($Text) { [void]$parts.Add(@{ type = "plain"; text = $Text }) }
+                foreach ($i in $ids) { [void]$parts.Add(@{ type = $i.type; attachment_id = $i.id }) }
+            }
+        }
+        catch {
+            Log ("  附件处理失败：" + $_.Exception.Message) "Red"
+            $parts = $null
+        }
+        finally {
+            if (Test-Path $tmpDir) { Remove-Item $tmpDir -Recurse -Force -ErrorAction SilentlyContinue }
+        }
+    }
+
     $payload = @{
-        message          = $Text
+        # 单元素数组不加 @() 会被 ConvertTo-Json 退化成对象
+        message          = if ($parts) { @($parts.ToArray()) } else { $Text }
         username         = $Username
         session_id       = $SessionId
         enable_streaming = $false
@@ -215,7 +311,7 @@ while ($true) {
         Log ("收到 [" + $item.name + "/SID " + $item.sid + "] " + $show) "DarkGray"
 
         $t0 = Get-Date
-        $res = Ask-AstrBot -Text $item.text -Username ("web-" + $item.sid) -SessionId $item.sessionId
+        $res = Ask-AstrBot -Text $item.text -Username ("web-" + $item.sid) -SessionId $item.sessionId -Attachments $item.attachments
         $ms = [int]((Get-Date) - $t0).TotalMilliseconds
 
         $payload = @{ id = $item.id }
