@@ -17,7 +17,9 @@ param(
     [string]$Text,
     [switch]$Read,
     [switch]$Watch,
-    [int]$Interval = 5000
+    [int]$Interval = 5000,
+    # 直接给令牌，省得依赖 submissions-token.txt 在不在同目录
+    [string]$Token
 )
 
 $ErrorActionPreference = "Stop"
@@ -28,11 +30,15 @@ $TokenFile = Join-Path $Here "submissions-token.txt"
 $StateFile = Join-Path $Here ("relay-state-" + $Side + ".json")
 $Site = "https://samlamp.top"
 
-if (-not (Test-Path $TokenFile)) {
-    Write-Host "缺少 submissions-token.txt（管理员令牌）" -ForegroundColor Red
+if (-not $Token) {
+    if (Test-Path $TokenFile) {
+        $Token = (Get-Content $TokenFile -Raw).Trim()
+    }
+}
+if (-not $Token) {
+    Write-Host "缺少令牌：要么把 submissions-token.txt 放同目录，要么用 -Token 直接给" -ForegroundColor Red
     exit 1
 }
-$Token = (Get-Content $TokenFile -Raw).Trim()
 
 function Get-Cursor {
     if (-not (Test-Path $StateFile)) { return 0 }
