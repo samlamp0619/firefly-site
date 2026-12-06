@@ -2937,6 +2937,43 @@ html[data-theme="dark"] .chat-bg {
   flex-direction: column;
   height: min(76vh, 720px);
   min-height: 420px;
+  /* 拖拽投放提示层靠它定位 */
+  position: relative;
+}
+
+/* 拖着文件经过时整张卡变成投放区。
+   两层：after 铺满做虚线框和压暗，before 只放中间那颗胶囊，
+   文字有实底才不会和后面的消息糊在一起。 */
+.chat-card.is-dragover::after {
+  content: "";
+  position: absolute;
+  inset: 6px;
+  z-index: 5;
+  border: 2px dashed var(--purple);
+  border-radius: 14px;
+  background: rgba(10, 22, 25, 0.52);
+  -webkit-backdrop-filter: blur(4px);
+  backdrop-filter: blur(4px);
+  pointer-events: none;
+}
+
+.chat-card.is-dragover::before {
+  content: "松手就加进来";
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 6;
+  padding: 10px 22px;
+  border-radius: 999px;
+  background: rgba(10, 22, 25, 0.94);
+  border: 1px solid var(--purple);
+  color: var(--purple);
+  font-size: 0.86rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  white-space: nowrap;
+  pointer-events: none;
 }
 
 /* 顶部状态条 */
@@ -2977,6 +3014,12 @@ html[data-theme="dark"] .chat-bg {
 
 .chat-tool:hover { color: var(--purple); border-color: var(--purple); }
 .chat-tool:disabled { opacity: 0.4; cursor: not-allowed; }
+/* 清空记录需要点两次，第一次点完是这个状态 */
+.chat-tool.is-armed {
+  color: #e2565a;
+  border-color: #e2565a;
+  background: rgba(226, 86, 90, 0.12);
+}
 
 /* 对话区 */
 .chat-log {
@@ -3095,8 +3138,16 @@ html[data-theme="dark"] .chat-bg {
 .chat-login-tip a { color: var(--purple); font-weight: 700; }
 .chat-login-note { font-size: 0.8rem; }
 
-/* 输入区 */
-.chat-form { display: flex; gap: 10px; padding-top: 12px; border-top: 1px solid var(--card-border); }
+/* 输入区。
+   必须 flex-wrap：附件列表是 flex-basis:100% 的整行，
+   不加 wrap 它会和输入框挤在同一行，把输入框压成一条缝。 */
+.chat-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding-top: 12px;
+  border-top: 1px solid var(--card-border);
+}
 .chat-form[hidden] { display: none; }
 
 /* 附件按钮：做成圆角小方块，和胶囊输入框区分开 */
@@ -3116,13 +3167,13 @@ html[data-theme="dark"] .chat-bg {
 .chat-attach:hover { color: var(--purple); border-color: var(--purple); }
 .chat-attach:disabled { opacity: 0.5; cursor: not-allowed; }
 
-/* 待发送的附件：占满输入框上方一整行 */
+/* 待发送的附件：独占输入框上方一整行（flex-basis 100% + 父级 wrap） */
 .chat-attach-list {
-  width: 100%;
+  flex: 0 0 100%;
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
-  margin-bottom: 2px;
+  min-width: 0;
 }
 
 .chat-attach-list[hidden] { display: none; }

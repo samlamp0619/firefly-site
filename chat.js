@@ -36,9 +36,11 @@
     quota: document.getElementById("chat-quota"),
     status: document.getElementById("chat-status"),
     exportBtn: document.getElementById("chat-export"),
+    clearBtn: document.getElementById("chat-clear"),
     attachBtn: document.getElementById("chat-attach"),
     fileInput: document.getElementById("chat-file"),
     attachList: document.getElementById("chat-attach-list"),
+    card: document.getElementById("chat-card"),
   };
 
   const POLL_MS = 1200;
@@ -175,6 +177,7 @@
   /* ---------- 附件 ---------- */
 
   const pending = [];   // 待发送的附件 { url, name, type }
+  const MAX_ATTACH = 3;
 
   function renderPending() {
     if (!el.attachList) return;
@@ -204,41 +207,71 @@
     });
   }
 
-  async function onPickFile(e) {
-    const file = e.target.files && e.target.files[0];
-    if (e.target) e.target.value = "";      // 允许连选同一个
-    if (!file || !me) return;
-    if (pending.length >= 3) return setStatus("最多带 3 个附件", "err");
-
+  /* 单个文件：校验大小 → 转 data URL → 交给 /api/upload。
+     返回 true 表示已经进了 pending。 */
+  async function uploadOne(file) {
     const isImg = /^image\//.test(file.type || "");
     const max = (isImg ? 3 : 8) * 1024 * 1024;
     if (file.size > max) {
-      return setStatus((isImg ? "图片" : "文件") + "不能超过 " + (max / 1024 / 1024) + "MB", "err");
+      setStatus((isImg ? "图片" : "文件") + "不能超过 " + (max / 1024 / 1024) + "MB", "err");
+      return false;
     }
+    const dataUrl = await readAsDataUrl(file);
+    const r = await api("/api/upload", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ data: dataUrl, name: file.name }),
+    });
+    pending.push({ url: r.url, name: r.name, type: r.type });
+    return true;
+  }
+
+  /* 批量加入。点选择器、拖进来、粘贴都走这里，
+     这样「最多 3 个」「单文件上限」只有一份实现，不会三处各写一遍。 */
+  async function addFiles(list) {
+    const files = Array.prototype.slice.call(list || []);
+    if (!files.length) return 0;
+    if (!me) {
+      setStatus("先登录才能加附件", "err");
+      return 0;
+    }
+
+    const room = MAX_ATTACH - pending.length;
+    if (room <= 0) {
+      setStatus("最多带 " + MAX_ATTACH + " 个附件", "err");
+      return 0;
+    }
+
+    const use = files.slice(0, room);
+    const skipped = files.length - use.length;
 
     if (el.attachBtn) el.attachBtn.disabled = true;
-    setStatus("正在上传…", "wait");
-
-    try {
-      const dataUrl = await readAsDataUrl(file);
-      const r = await api("/api/upload", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data: dataUrl, name: file.name }),
-      });
-      pending.push({ url: r.url, name: r.name, type: r.type });
+    let ok = 0;
+    let fail = "";
+    for (let i = 0; i < use.length; i++) {
+      setStatus(use.length > 1 ? "正在上传 " + (i + 1) + "/" + use.length + "…" : "正在上传…", "wait");
+      try {
+        if (await uploadOne(use[i])) ok += 1;
+      } catch (err) {
+        fail = (err && err.message) ? err.message : "上传失败";
+      }
       renderPending();
-      setStatus("在线");
-    } catch (err) {
-      setStatus(err && err.message ? err.message : "上传失败", "err");
-    } finally {
-      if (el.attachBtn) el.attachBtn.disabled = false;
     }
+    if (el.attachBtn) el.attachBtn.disabled = false;
+
+    if (fail) setStatus(fail, "err");
+    else if (skipped) setStatus("最多带 " + MAX_ATTACH + " 个，多出的 " + skipped + " 个没收", "err");
+    else if (ok) setStatus("在线");
+    return ok;
   }
 
   if (el.attachBtn && el.fileInput) {
     el.attachBtn.addEventListener("click", () => el.fileInput.click());
-    el.fileInput.addEventListener("change", onPickFile);
+    el.fileInput.addEventListener("change", e => {
+      const list = e.target.files;
+      if (e.target) e.target.value = "";      // 允许连选同一个
+      addFiles(list);
+    });
   }
 
   if (el.attachList) {
@@ -250,6 +283,59 @@
         pending.splice(i, 1);
         renderPending();
       }
+    });
+  }
+
+  /* ---------- 把文件拖进来 ---------- */
+
+  /* 拖拽期间浏览器的默认行为是「拿这个文件打开当前页」，
+     dragover / drop 都必须 preventDefault，否则一松手整个人就离开对话页了。
+     挂在 document 上兜底，挂在卡片上只负责高亮。 */
+  function dragHasFiles(e) {
+    const dt = e.dataTransfer;
+    if (!dt || !dt.types) return false;
+    for (let i = 0; i < dt.types.length; i++) {
+      if (dt.types[i] === "Files") return true;
+    }
+    return false;
+  }
+
+  let dragDepth = 0;
+
+  document.addEventListener("dragover", e => {
+    if (dragHasFiles(e)) e.preventDefault();
+  });
+  document.addEventListener("drop", e => {
+    if (dragHasFiles(e)) e.preventDefault();
+  });
+
+  if (el.card) {
+    el.card.addEventListener("dragenter", e => {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault();
+      dragDepth += 1;
+      el.card.classList.add("is-dragover");
+    });
+
+    el.card.addEventListener("dragover", e => {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault();
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "copy";
+    });
+
+    /* dragleave 触发时 dataTransfer.types 往往已经空了，
+       再拿它判断会漏掉，这里按进出次数算，归零才收起提示。 */
+    el.card.addEventListener("dragleave", () => {
+      dragDepth = Math.max(0, dragDepth - 1);
+      if (dragDepth === 0) el.card.classList.remove("is-dragover");
+    });
+
+    el.card.addEventListener("drop", e => {
+      if (!dragHasFiles(e)) return;
+      e.preventDefault();
+      dragDepth = 0;
+      el.card.classList.remove("is-dragover");
+      addFiles(e.dataTransfer ? e.dataTransfer.files : null);
     });
   }
 
@@ -372,6 +458,60 @@
   }
 
   if (el.exportBtn) el.exportBtn.addEventListener("click", exportHistory);
+
+  /* ---------- 清空记录 ---------- */
+
+  /* 点两次才真的删。这类操作没有撤销，一次误点整段就没了；
+     3 秒内不点第二下自动复位。 */
+  let clearArmedAt = 0;
+  let clearTimer = 0;
+
+  function resetClearBtn() {
+    if (!el.clearBtn) return;
+    el.clearBtn.textContent = "清空记录";
+    el.clearBtn.classList.remove("is-armed");
+    clearArmedAt = 0;
+  }
+
+  async function doClear() {
+    history = [];
+    logEl.innerHTML = "";
+    pending.length = 0;
+    renderPending();
+    try { localStorage.removeItem(STORE_KEY); } catch { /* 无痕模式下写不了，忽略 */ }
+    resetClearBtn();
+    setStatus("记录已清空");
+
+    /* 本地删干净了，AstrBot 那边还记着前文。
+       让服务器把上下文轮次推一格，下一句开始就是全新对话。 */
+    try {
+      await api("/api/chat-clear", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: "{}",
+      });
+      setStatus("记录已清空，bot 也忘了前面的内容");
+    } catch {
+      setStatus("本地清好了，但没能让 bot 忘掉前文", "err");
+    }
+    setTimeout(() => { if (!busy) setStatus("在线"); }, 3200);
+  }
+
+  function onClearClick() {
+    const now = Date.now();
+    if (!clearArmedAt || now - clearArmedAt > 3000) {
+      clearArmedAt = now;
+      el.clearBtn.textContent = "再点一次";
+      el.clearBtn.classList.add("is-armed");
+      clearTimeout(clearTimer);
+      clearTimer = setTimeout(resetClearBtn, 3000);
+      return;
+    }
+    clearTimeout(clearTimer);
+    doClear();
+  }
+
+  if (el.clearBtn) el.clearBtn.addEventListener("click", onClearClick);
 
   /* ---------- 登录状态 ---------- */
 

@@ -57,13 +57,14 @@
   </div>
 
 <main class="chat-main">
-    <div class="chat-card glass">
+    <div class="chat-card glass" id="chat-card">
 
       <div class="chat-head">
         <span class="chat-status" id="chat-status">正在连接…</span>
         <div class="chat-head-right">
           <span class="chat-quota" id="chat-quota"></span>
           <button type="button" class="chat-tool" id="chat-export" title="把当前对话存成 Markdown 文件">导出记录</button>
+          <button type="button" class="chat-tool" id="chat-clear" title="删掉这台设备上的聊天记录，并让 bot 也忘掉前面的内容">清空记录</button>
         </div>
       </div>
 
@@ -79,7 +80,7 @@
       <form class="chat-form" id="chat-form" hidden>
         <div class="chat-attach-list" id="chat-attach-list" hidden></div>
         <button type="button" class="chat-attach" id="chat-attach" title="添加附件" aria-label="添加附件">📎</button>
-        <input type="file" id="chat-file" hidden
+        <input type="file" id="chat-file" hidden multiple
           accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.docx,.xlsx,.zip" />
         <input type="text" id="chat-input" maxlength="500" autocomplete="off"
           placeholder="说点什么…（Enter 发送）" />
