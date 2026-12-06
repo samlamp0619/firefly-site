@@ -41,6 +41,7 @@
     fileInput: document.getElementById("chat-file"),
     attachList: document.getElementById("chat-attach-list"),
     card: document.getElementById("chat-card"),
+    menu: document.getElementById("chat-menu"),
   };
 
   const POLL_MS = 1200;
@@ -78,6 +79,18 @@
     return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
   }
 
+  /* 每条消息一个稳定 id。右键删除靠它定位，不能靠数组下标 ——
+     history 超过 200 条会 slice，下标会整体往前挪。 */
+  let seq = 0;
+  function newId() {
+    seq += 1;
+    return Date.now().toString(36) + "-" + seq.toString(36);
+  }
+
+  function save() {
+    try { localStorage.setItem(STORE_KEY, JSON.stringify(history)); } catch { /* 无痕模式写不了，忽略 */ }
+  }
+
   /* ---------- 渲染 ---------- */
 
   /* 附件：气泡里渲染成图片或下载链接。
@@ -98,7 +111,8 @@
   function bubble(role, text, opts) {
     const cls = role === "me" ? "is-me" : "is-bot";
     const tag = (opts && opts.tag) ? '<span class="chat-tag">' + esc(opts.tag) + "</span>" : "";
-    const isPending = (opts && opts.pending) ? ' is-pending' : "";
+    const isPending = (opts && opts.pending) ? " is-pending" : "";
+    const idAttr = (opts && opts.id) ? ' data-id="' + esc(opts.id) + '"' : "";
 
     /* 只有自己那侧带头像。流萤和萨姆都不显示——
        她们本来就没有"社交形象"，去掉之后气泡更宽，长回复更好读。 */
@@ -110,7 +124,7 @@
         : '<span class="chat-avatar is-ph">' + esc(((window.__auth && window.__auth.username) || "我").slice(0, 1)) + "</span>";
     }
 
-    return '<div class="chat-row ' + cls + isPending + '">' +
+    return '<div class="chat-row ' + cls + isPending + '"' + idAttr + '>' +
         av +
         '<div class="chat-bubble">' + tag +
           (text ? '<span class="chat-text">' + esc(text) + '</span>' : "") +
@@ -122,15 +136,23 @@
 
   function push(role, text, opts) {
     const files = (opts && opts.files) || [];
-    history.push({
+    const rec = {
+      id: newId(),
       role, text,
       files: files.length ? files : undefined,
       time: (opts && opts.time) || timeNow(),
       tag: (opts && opts.tag) || "",
-    });
+    };
+    history.push(rec);
     if (history.length > 200) history = history.slice(-200);
-    try { localStorage.setItem(STORE_KEY, JSON.stringify(history)); } catch { /* 忽略 */ }
-    logEl.insertAdjacentHTML("beforeend", bubble(role, text, opts));
+    save();
+    logEl.insertAdjacentHTML("beforeend", bubble(role, text, {
+      id: rec.id,
+      time: rec.time,
+      tag: rec.tag,
+      files: rec.files,
+      pending: !!(opts && opts.pending),
+    }));
     logEl.scrollTop = logEl.scrollHeight;
   }
 
@@ -141,9 +163,16 @@
       const arr = JSON.parse(raw);
       if (!Array.isArray(arr)) return;
       history = arr;
-      arr.forEach(x => {
-        logEl.insertAdjacentHTML("beforeend", bubble(x.role, x.text, { time: x.time, tag: x.tag, files: x.files }));
+
+      /* 老记录没有 id（这版之前存的），在这里补上并回写一次 */
+      let patched = false;
+      history.forEach(x => {
+        if (!x || !x.id) { x.id = newId(); patched = true; }
+        logEl.insertAdjacentHTML("beforeend", bubble(x.role, x.text, {
+          id: x.id, time: x.time, tag: x.tag, files: x.files,
+        }));
       });
+      if (patched) save();
       logEl.scrollTop = logEl.scrollHeight;
     } catch { /* 忽略 */ }
   }
@@ -268,8 +297,12 @@
   if (el.attachBtn && el.fileInput) {
     el.attachBtn.addEventListener("click", () => el.fileInput.click());
     el.fileInput.addEventListener("change", e => {
-      const list = e.target.files;
-      if (e.target) e.target.value = "";      // 允许连选同一个
+      /* 必须先复制成真数组再清空 value。
+         FileList 是活引用，value = "" 之后连先前存下的那个引用也会变空
+         （实测 before=2 → refLenAfterClear=0），addFiles 收到 0 个文件，
+         表现就是「点了附件按钮没反应」。 */
+      const list = Array.prototype.slice.call(e.target.files || []);
+      e.target.value = "";
       addFiles(list);
     });
   }
@@ -512,6 +545,118 @@
   }
 
   if (el.clearBtn) el.clearBtn.addEventListener("click", onClearClick);
+
+  /* ---------- 单条消息：右键 / 长按删除 ---------- */
+
+  let menuId = null;
+  let menuOpenedAt = 0;
+
+  function closeMenu() {
+    menuId = null;
+    if (el.menu) el.menu.hidden = true;
+  }
+
+  function openMenu(x, y, id) {
+    if (!el.menu) return;
+    menuId = id;
+    menuOpenedAt = Date.now();
+    el.menu.hidden = false;
+
+    /* 先显示再量尺寸。贴着右边/下边弹的时候往里挪，别被视口切掉。 */
+    const mw = el.menu.offsetWidth;
+    const mh = el.menu.offsetHeight;
+    const left = Math.max(8, Math.min(x, window.innerWidth - mw - 8));
+    const top = Math.max(8, Math.min(y, window.innerHeight - mh - 8));
+    el.menu.style.left = left + "px";
+    el.menu.style.top = top + "px";
+
+    const first = el.menu.querySelector("button");
+    if (first) first.focus();
+  }
+
+  function deleteMessage(id) {
+    const i = history.findIndex(x => x && x.id === id);
+    if (i < 0) return false;
+    history.splice(i, 1);
+    save();
+    const row = logEl.querySelector('.chat-row[data-id="' + id + '"]');
+    if (row) row.remove();
+    return true;
+  }
+
+  /* 桌面：右键 */
+  logEl.addEventListener("contextmenu", e => {
+    const row = e.target.closest(".chat-row[data-id]");
+    if (!row) return;
+    e.preventDefault();
+    openMenu(e.clientX, e.clientY, row.getAttribute("data-id"));
+  });
+
+  /* 手机：长按 500ms。手指挪动超过 8px 就算滚动，取消。 */
+  let pressTimer = 0;
+  let pressFrom = null;
+  let pressMoved = false;
+
+  logEl.addEventListener("touchstart", e => {
+    const row = e.target.closest(".chat-row[data-id]");
+    if (!row || e.touches.length !== 1) return;
+    const t = e.touches[0];
+    pressFrom = { x: t.clientX, y: t.clientY };
+    pressMoved = false;
+    clearTimeout(pressTimer);
+    pressTimer = setTimeout(() => {
+      if (pressMoved) return;
+      if (navigator.vibrate) navigator.vibrate(12);
+      openMenu(t.clientX, t.clientY, row.getAttribute("data-id"));
+    }, 500);
+  }, { passive: true });
+
+  logEl.addEventListener("touchmove", e => {
+    if (!pressFrom) return;
+    const t = e.touches[0];
+    if (!t) return;
+    if (Math.abs(t.clientX - pressFrom.x) > 8 || Math.abs(t.clientY - pressFrom.y) > 8) {
+      pressMoved = true;
+      clearTimeout(pressTimer);
+    }
+  }, { passive: true });
+
+  ["touchend", "touchcancel"].forEach(ev => {
+    logEl.addEventListener(ev, () => {
+      clearTimeout(pressTimer);
+      pressFrom = null;
+    }, { passive: true });
+  });
+
+  if (el.menu) {
+    el.menu.addEventListener("click", e => {
+      const btn = e.target.closest("[data-act]");
+      if (!btn) return;
+      const act = btn.getAttribute("data-act");
+      const id = menuId;
+      closeMenu();
+      if (act === "del" && id && deleteMessage(id)) {
+        setStatus("这条删掉了");
+        setTimeout(() => { if (!busy) setStatus("在线"); }, 2000);
+      }
+    });
+  }
+
+  /* 点外面关掉。长按松手会带出一个 click，紧接着把刚开的菜单关掉，
+     所以 300ms 内的 click 一律不理。 */
+  document.addEventListener("click", e => {
+    if (!el.menu || el.menu.hidden) return;
+    if (Date.now() - menuOpenedAt < 300) return;
+    if (!el.menu.contains(e.target)) closeMenu();
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") closeMenu();
+  });
+
+  window.addEventListener("resize", closeMenu);
+  /* 消息列表自己滚不会冒泡到 window，用 capture 才收得到 */
+  window.addEventListener("scroll", closeMenu, true);
 
   /* ---------- 登录状态 ---------- */
 

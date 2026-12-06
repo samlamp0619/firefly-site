@@ -92,6 +92,11 @@
   <!-- 账号弹窗已经收进 settings.html，这里只留左下角的状态灯，
        点它跳到设置页。会话状态由 auth.js 广播给社区 / 聊天模块。 -->
 
+  <!-- 消息上右键 / 长按弹出的菜单。位置由 JS 给，这里只放结构 -->
+  <div class="chat-menu" id="chat-menu" role="menu" hidden>
+    <button type="button" role="menuitem" data-act="del">删除这条</button>
+  </div>
+
   <footer class="site-footer">
     <p>© <span id="year"></span> 萨姆萤光灯</p>
     <p class="footer-beian">
