@@ -52,6 +52,11 @@ export async function onRequestGet(context) {
       sessionId: m.sessionId,
       sid: m.sid,
       name: m.name,
+      ts: m.ts,
+      /* 附件必须原样交给桥接。漏了这行，桥接永远拿不到 attachments：
+         发了图，模型看不到图；只发文件不写字，message 就成了空串，
+         AstrBot 直接回 "Message content is empty (reply only is not allowed)"。 */
+      attachments: Array.isArray(m.attachments) ? m.attachments : [],
     });
     /* 取走即删，避免下一轮又拿到同一条 */
     await store.delete(key).catch(() => {});
