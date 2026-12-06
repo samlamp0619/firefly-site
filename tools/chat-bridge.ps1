@@ -181,12 +181,20 @@ function Ask-AstrBot([string]$Text, [string]$Username, [string]$SessionId, $Atta
                 $local = Save-RemoteAttachment -Url ($Site + $a.url) -Dir $tmpDir -Name $a.name
                 $got = Send-AstrBotFile -LocalPath $local
                 [void]$ids.Add($got)
-                Log ("  附件 " + $got.name + " → " + $got.type) "DarkGray"
+                Log ("  附件 " + $got.name + " → type=" + $got.type + " id=" + $got.id) "DarkGray"
             }
             if ($ids.Count -gt 0) {
                 $parts = New-Object System.Collections.ArrayList
-                if ($Text) { [void]$parts.Add(@{ type = "plain"; text = $Text }) }
+
+                # 只发图不写字的时候，AstrBot 会回
+                # "Message content is empty (reply only is not allowed)"。
+                # 补一个纯文本 part 兜底，顺便让模型知道这是看图请求。
+                $plainText = $Text
+                if (-not $plainText) { $plainText = "（看一下这张图）" }
+
+                [void]$parts.Add(@{ type = "plain"; text = $plainText })
                 foreach ($i in $ids) { [void]$parts.Add(@{ type = $i.type; attachment_id = $i.id }) }
+                Log ("  message parts: " + (ConvertTo-Json -InputObject @($parts.ToArray()) -Compress -Depth 5)) "DarkGray"
             }
         }
         catch {
