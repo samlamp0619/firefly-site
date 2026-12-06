@@ -36,6 +36,9 @@
     quota: document.getElementById("chat-quota"),
     status: document.getElementById("chat-status"),
     exportBtn: document.getElementById("chat-export"),
+    attachBtn: document.getElementById("chat-attach"),
+    fileInput: document.getElementById("chat-file"),
+    attachList: document.getElementById("chat-attach-list"),
   };
 
   const POLL_MS = 1200;
@@ -75,10 +78,25 @@
 
   /* ---------- 渲染 ---------- */
 
+  /* 附件：气泡里渲染成图片或下载链接。
+     图片直接 img，其他给个带文件名的下载链接。 */
+  function filesHtml(files) {
+    if (!files || !files.length) return "";
+    const inner = files.map(f => {
+      const url = esc(f.url || "");
+      if (f.type === "image") {
+        return '<img class="chat-file-img" src="' + url + '" alt="" loading="lazy" />';
+      }
+      return '<a class="chat-file-doc" href="' + url + '" target="_blank" rel="noopener" download>' +
+        '<span>' + esc(f.name || "文件") + '</span></a>';
+    }).join("");
+    return '<div class="chat-files">' + inner + "</div>";
+  }
+
   function bubble(role, text, opts) {
     const cls = role === "me" ? "is-me" : "is-bot";
     const tag = (opts && opts.tag) ? '<span class="chat-tag">' + esc(opts.tag) + "</span>" : "";
-    const pending = (opts && opts.pending) ? ' is-pending' : "";
+    const isPending = (opts && opts.pending) ? ' is-pending' : "";
 
     /* 只有自己那侧带头像。流萤和萨姆都不显示——
        她们本来就没有"社交形象"，去掉之后气泡更宽，长回复更好读。 */
@@ -90,16 +108,24 @@
         : '<span class="chat-avatar is-ph">' + esc(((window.__auth && window.__auth.username) || "我").slice(0, 1)) + "</span>";
     }
 
-    return '<div class="chat-row ' + cls + pending + '">' +
+    return '<div class="chat-row ' + cls + isPending + '">' +
         av +
-        '<div class="chat-bubble">' + tag + '<span class="chat-text">' + esc(text) + '</span>' +
+        '<div class="chat-bubble">' + tag +
+          (text ? '<span class="chat-text">' + esc(text) + '</span>' : "") +
+          filesHtml(opts && opts.files) +
           '<time class="chat-time">' + esc((opts && opts.time) || timeNow()) + '</time>' +
         '</div>' +
       '</div>';
   }
 
   function push(role, text, opts) {
-    history.push({ role, text, time: (opts && opts.time) || timeNow(), tag: (opts && opts.tag) || "" });
+    const files = (opts && opts.files) || [];
+    history.push({
+      role, text,
+      files: files.length ? files : undefined,
+      time: (opts && opts.time) || timeNow(),
+      tag: (opts && opts.tag) || "",
+    });
     if (history.length > 200) history = history.slice(-200);
     try { localStorage.setItem(STORE_KEY, JSON.stringify(history)); } catch { /* 忽略 */ }
     logEl.insertAdjacentHTML("beforeend", bubble(role, text, opts));
@@ -114,7 +140,7 @@
       if (!Array.isArray(arr)) return;
       history = arr;
       arr.forEach(x => {
-        logEl.insertAdjacentHTML("beforeend", bubble(x.role, x.text, { time: x.time, tag: x.tag }));
+        logEl.insertAdjacentHTML("beforeend", bubble(x.role, x.text, { time: x.time, tag: x.tag, files: x.files }));
       });
       logEl.scrollTop = logEl.scrollHeight;
     } catch { /* 忽略 */ }
@@ -146,6 +172,87 @@
     return { ready: true, error: "等了太久没等到回复，可能是那边的桥接脚本没开。" };
   }
 
+  /* ---------- 附件 ---------- */
+
+  const pending = [];   // 待发送的附件 { url, name, type }
+
+  function renderPending() {
+    if (!el.attachList) return;
+    if (!pending.length) {
+      el.attachList.hidden = true;
+      el.attachList.innerHTML = "";
+      return;
+    }
+    el.attachList.hidden = false;
+    el.attachList.innerHTML = pending.map((p, i) => {
+      const thumb = p.type === "image"
+        ? '<img src="' + esc(p.url) + '" alt="" />'
+        : '<span style="font-size:1rem">📄</span>';
+      return '<span class="chat-attach-item">' + thumb +
+        '<span class="nm">' + esc(p.name || "附件") + '</span>' +
+        '<button type="button" class="rm" data-rm="' + i + '" title="移除">×</button>' +
+        '</span>';
+    }).join("");
+  }
+
+  async function readAsDataUrl(file) {
+    return new Promise((res, rej) => {
+      const fr = new FileReader();
+      fr.onload = () => res(String(fr.result));
+      fr.onerror = () => rej(new Error("读取文件失败"));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  async function onPickFile(e) {
+    const file = e.target.files && e.target.files[0];
+    if (e.target) e.target.value = "";      // 允许连选同一个
+    if (!file || !me) return;
+    if (pending.length >= 3) return setStatus("最多带 3 个附件", "err");
+
+    const isImg = /^image\//.test(file.type || "");
+    const max = (isImg ? 3 : 8) * 1024 * 1024;
+    if (file.size > max) {
+      return setStatus((isImg ? "图片" : "文件") + "不能超过 " + (max / 1024 / 1024) + "MB", "err");
+    }
+
+    if (el.attachBtn) el.attachBtn.disabled = true;
+    setStatus("正在上传…", "wait");
+
+    try {
+      const dataUrl = await readAsDataUrl(file);
+      const r = await api("/api/upload", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: dataUrl, name: file.name }),
+      });
+      pending.push({ url: r.url, name: r.name, type: r.type });
+      renderPending();
+      setStatus("在线");
+    } catch (err) {
+      setStatus(err && err.message ? err.message : "上传失败", "err");
+    } finally {
+      if (el.attachBtn) el.attachBtn.disabled = false;
+    }
+  }
+
+  if (el.attachBtn && el.fileInput) {
+    el.attachBtn.addEventListener("click", () => el.fileInput.click());
+    el.fileInput.addEventListener("change", onPickFile);
+  }
+
+  if (el.attachList) {
+    el.attachList.addEventListener("click", e => {
+      const btn = e.target.closest("[data-rm]");
+      if (!btn) return;
+      const i = Number(btn.dataset.rm);
+      if (Number.isInteger(i) && i >= 0 && i < pending.length) {
+        pending.splice(i, 1);
+        renderPending();
+      }
+    });
+  }
+
   /* ---------- 发消息 ---------- */
 
   el.form.addEventListener("submit", async e => {
@@ -153,13 +260,16 @@
     if (busy) return;
 
     const text = el.input.value.trim();
-    if (!text) return;
+    const files = pending.slice();          // 快照，发送期间用户可以继续选
+    if (!text && !files.length) return;
     if (!me) return requireLogin();
 
     busy = true;
     el.send.disabled = true;
     el.input.value = "";
-    push("me", text);
+    pending.length = 0;
+    renderPending();
+    push("me", text, files.length ? { files } : null);
 
     /* 先放一个「正在输入」的占位气泡 */
     const holder = document.createElement("div");
@@ -172,7 +282,10 @@
     try {
       const r = await api("/api/chat-send", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({
+          text,
+          attachments: files.map(f => ({ url: f.url, name: f.name, type: f.type })),
+        }),
       });
       if (typeof r.remaining === "number") {
         el.quota.textContent = "今天还能聊 " + r.remaining + " 条";

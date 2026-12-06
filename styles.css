@@ -3099,6 +3099,103 @@ html[data-theme="dark"] .chat-bg {
 .chat-form { display: flex; gap: 10px; padding-top: 12px; border-top: 1px solid var(--card-border); }
 .chat-form[hidden] { display: none; }
 
+/* 附件按钮：做成圆角小方块，和胶囊输入框区分开 */
+.chat-attach {
+  flex: none;
+  width: 42px;
+  font-size: 1.05rem;
+  line-height: 1;
+  border-radius: 999px;
+  border: 1px solid var(--card-border);
+  background: rgba(127, 127, 127, 0.08);
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color 0.2s, border-color 0.2s;
+}
+
+.chat-attach:hover { color: var(--purple); border-color: var(--purple); }
+.chat-attach:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* 待发送的附件：占满输入框上方一整行 */
+.chat-attach-list {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 2px;
+}
+
+.chat-attach-list[hidden] { display: none; }
+
+.chat-attach-item {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 220px;
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-size: 0.76rem;
+  color: var(--ink-soft);
+  background: rgba(127, 127, 127, 0.10);
+  border: 1px solid var(--card-border);
+}
+
+.chat-attach-item img {
+  width: 26px;
+  height: 26px;
+  border-radius: 6px;
+  object-fit: cover;
+  flex: none;
+}
+
+.chat-attach-item .nm {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-attach-item .rm {
+  flex: none;
+  border: none;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 0.95rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.chat-attach-item .rm:hover { color: #e2565a; }
+
+/* 消息里的附件 */
+.chat-files { display: flex; flex-direction: column; gap: 6px; margin-top: 6px; }
+
+.chat-file-img {
+  display: block;
+  max-width: 220px;
+  max-height: 220px;
+  border-radius: 10px;
+  border: 1px solid var(--card-border);
+}
+
+.chat-file-doc {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  color: var(--ink);
+  text-decoration: none;
+  background: rgba(127, 127, 127, 0.12);
+  border: 1px solid var(--card-border);
+  max-width: 240px;
+}
+
+.chat-file-doc:hover { border-color: var(--purple); }
+.chat-file-doc span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
 .chat-form input {
   flex: 1;
   min-width: 0;

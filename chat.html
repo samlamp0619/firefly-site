@@ -77,6 +77,10 @@
 
       <!-- 输入区 -->
       <form class="chat-form" id="chat-form" hidden>
+        <div class="chat-attach-list" id="chat-attach-list" hidden></div>
+        <button type="button" class="chat-attach" id="chat-attach" title="添加附件" aria-label="添加附件">📎</button>
+        <input type="file" id="chat-file" hidden
+          accept="image/png,image/jpeg,image/webp,image/gif,.pdf,.txt,.md,.docx,.xlsx,.zip" />
         <input type="text" id="chat-input" maxlength="500" autocomplete="off"
           placeholder="说点什么…（Enter 发送）" />
         <button type="submit" class="btn btn-primary chat-send" id="chat-send">发送</button>

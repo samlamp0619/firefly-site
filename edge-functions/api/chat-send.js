@@ -148,8 +148,19 @@ export async function onRequestPost(context) {
   try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const text = clean(body.text, MAX_TEXT);
-  if (!text) return json({ ok: false, error: "说点什么吧" }, 400);
-  if (text.length < 1) return json({ ok: false, error: "说点什么吧" }, 400);
+
+  /* 附件：只认本站 /uploads/ 下的东西。
+     传外链一律丢——不然这里就成了别人拿来做 SSRF 的跳板。 */
+  const attachments = (Array.isArray(body.attachments) ? body.attachments : [])
+    .slice(0, 3)
+    .map(a => ({
+      url: String((a && a.url) || "").slice(0, 300),
+      name: String((a && a.name) || "").slice(0, 80),
+      type: String((a && a.type) || "file").slice(0, 10),
+    }))
+    .filter(a => a.url.indexOf("/uploads/") === 0);
+
+  if (!text && !attachments.length) return json({ ok: false, error: "说点什么吧" }, 400);
 
   const store = getStore(STORE);
   const userStore = getStore(AUTH_STORE);
@@ -232,6 +243,9 @@ export async function onRequestPost(context) {
       /* sessionId 带上轮次：AstrBot 看到新 id 就当新对话，
          不会把上一轮攒的几十条历史继续往上堆 */
       sessionId: "web-" + me.uid + "-r" + ctxRound,
+      /* 附件原样交给桥接脚本处理：它负责下载、上传到 AstrBot 换 attachment_id、
+         再把 message 拼成 parts 数组。网站这边不知道 AstrBot 的存在。 */
+      ...(attachments.length ? { attachments } : {}),
     }),
     store.setJSON(quotaKey, { count: used + 1, day, updatedAt: new Date(now).toISOString() }),
     store.setJSON(ctxKey, {
@@ -243,6 +257,7 @@ export async function onRequestPost(context) {
   return json({
     ok: true, id,
     remaining: limit - used - 1, limit, verified,
+    attachments: attachments.length,
     /* 刚刚换过窗口时告诉前端一声，好让用户知道 bot 会「忘掉」前面的内容 */
     ctxReset: ctxCount === 1 && ctxRound > 1,
   });
