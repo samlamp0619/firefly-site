@@ -68,6 +68,7 @@
     const accountLabel = $("acct-account-label");
     const accountInput = $("acct-account");
     const qqField = $("acct-qq-field");
+    const phoneField = $("acct-phone-field");
     const emailField = $("acct-email-field");
     const codeField = $("acct-code-field");
     const passwordLabel = $("acct-password-label");
@@ -98,6 +99,7 @@
     if (emailField) emailField.hidden = !(isReg || isReset);
     if (codeField) codeField.hidden = !(isReg || isReset);
     if (qqField) qqField.hidden = !isReg;
+    if (phoneField) phoneField.hidden = !isReg;
 
     if (passwordLabel) {
       passwordLabel.innerHTML = (isReset ? "新密码" : "密码") + '<i class="auth-req">*</i>';
@@ -181,9 +183,11 @@
 
     const u = $("edit-username");
     const q = $("edit-qq");
+    const ph = $("edit-phone");
     const e = $("edit-email");
     if (u) u.value = user.username || "";
     if (q) q.value = user.qq || "";
+    if (ph) ph.value = user.phone || "";
     if (e) e.value = user.email || "";
 
     const codeField = $("edit-code-field");
@@ -212,6 +216,7 @@
     const user = (window.DSH_AUTH && window.DSH_AUTH.user) || {};
     const username = (($("edit-username") || {}).value || "").trim();
     const qq = (($("edit-qq") || {}).value || "").trim();
+    const phone = (($("edit-phone") || {}).value || "").trim();
     const email = (($("edit-email") || {}).value || "").trim();
     const code = (($("edit-code") || {}).value || "").trim();
 
@@ -219,6 +224,13 @@
     const payload = {};
     if (username !== (user.username || "")) payload.username = username;
     if (qq !== String(user.qq || "")) payload.qq = qq;
+    if (phone !== String(user.phone || "")) {
+      if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+        editMsg("手机号要填 11 位大陆号码，不填就是清除绑定", "err");
+        return;
+      }
+      payload.phone = phone;
+    }
     if (email.toLowerCase() !== String(user.email || "").toLowerCase()) {
       payload.email = email;
       payload.code = code;
@@ -530,6 +542,7 @@
     if ($("acct-sid")) $("acct-sid").textContent = user.sid || "—";
     if ($("acct-user-email")) $("acct-user-email").textContent = user.email || "—";
     if ($("acct-user-qq")) $("acct-user-qq").textContent = user.qq || "—";
+    if ($("acct-user-phone")) $("acct-user-phone").textContent = user.phone || "—";
   }
 
   function syncAccount(user) {
@@ -589,17 +602,19 @@
         const email = (($("acct-email") || {}).value || "").trim();
         const code = (($("acct-code") || {}).value || "").trim();
         const qq = (($("acct-qq") || {}).value || "").trim();
+        const phone = (($("acct-phone") || {}).value || "").trim();
 
         if (!email) throw new Error("填邮箱，验证码要发到那儿");
         if (!/^\d{6}$/.test(code)) throw new Error("验证码是 6 位数字，看看邮件");
         if (qq && !/^\d{5,12}$/.test(qq)) throw new Error("QQ 号填 5~12 位数字，不填也行");
+        if (phone && !/^1[3-9]\d{9}$/.test(phone)) throw new Error("手机号填 11 位大陆号码，不填也行");
 
         setMsg("正在注册，大约需要几秒，别关页面…", "wait");
 
         const data = await api("/api/auth-register", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ username: account, email, code, password, qq }),
+          body: JSON.stringify({ username: account, email, code, password, qq, phone }),
         });
 
         if (window.DSH_AUTH) window.DSH_AUTH.apply(data);

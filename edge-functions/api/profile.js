@@ -165,6 +165,38 @@ export async function onRequestPost(context) {
     }
   }
 
+  /* ---------- 手机号（传空字符串 = 清空） ---------- */
+  if (body.phone != null) {
+    const phone = clean(body.phone, 11).replace(/\D/g, "");
+    if (phone !== String(me.phone || "")) {
+      if (phone && !/^1[3-9]\d{9}$/.test(phone)) {
+        return json({ ok: false, error: "手机号要填 11 位大陆号码" }, 400);
+      }
+
+      /* 和邮箱一样只存 sha256，库里不留明文号码 */
+      const newKey = phone ? await sha256Hex(phone) : "";
+      const oldKey = me.phone ? await sha256Hex(String(me.phone)) : "";
+
+      if (phone) {
+        const hit = await store.get("idx/phone-" + newKey + ".json", { type: "json", consistency: "strong" });
+        if (hit && hit.regId !== me.regId) {
+          return json({ ok: false, error: "这个手机号已经被别的账号绑定了" }, 409);
+        }
+        writes.push(store.setJSON("idx/phone-" + newKey + ".json", { regId: me.regId, sid: me.sid }));
+        writes.push(store.setJSON("claims/phone-" + newKey + "/" + me.regId + ".json", { regId: me.regId, ts: now }));
+      }
+
+      /* 旧号码释放 */
+      if (oldKey) {
+        deletes.push(store.delete("idx/phone-" + oldKey + ".json"));
+        deletes.push(store.delete("claims/phone-" + oldKey + "/" + me.regId + ".json"));
+      }
+
+      next.phone = phone;
+      changed.push("phone");
+    }
+  }
+
   /* ---------- 邮箱（要验证码，发到新邮箱） ---------- */
   if (body.email != null) {
     const email = clean(body.email, 120).toLowerCase();
@@ -216,6 +248,7 @@ export async function onRequestPost(context) {
       username: next.username,
       email: next.email || "",
       qq: next.qq || "",
+      phone: next.phone || "",
       sid: next.sid,
       avatar: next.avatar || "",
       verified: !!next.verified,

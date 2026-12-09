@@ -136,6 +136,7 @@ export async function onRequestGet(context) {
     username: user.username || payload.name,
     email: user.email || "",
     qq: user.qq || "",
+    phone: user.phone || "",
     avatar: user.avatar || "",
     verified: !!user.verified,
   });

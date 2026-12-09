@@ -84,6 +84,12 @@
             <input type="text" id="acct-qq" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="不填也行" />
           </label>
 
+          <label class="auth-field" id="acct-phone-field" hidden>
+            <span class="auth-label">手机号</span>
+            <input type="tel" id="acct-phone" inputmode="numeric" autocomplete="tel"
+              maxlength="11" placeholder="选填，方便以后找回账号" />
+          </label>
+
           <label class="auth-field">
             <span class="auth-label" id="acct-password-label">密码<i class="auth-req">*</i></span>
             <input type="password" id="acct-password" autocomplete="current-password" maxlength="72" />
@@ -122,6 +128,7 @@
           <div><dt>SID</dt><dd class="auth-my-sid" id="acct-sid">—</dd></div>
           <div><dt>邮箱</dt><dd id="acct-user-email">—</dd></div>
           <div><dt>QQ 号</dt><dd id="acct-user-qq">—</dd></div>
+          <div><dt>手机号</dt><dd id="acct-user-phone">—</dd></div>
         </dl>
         <p class="auth-note" id="acct-avatar-msg" role="status"></p>
 
@@ -137,6 +144,11 @@
           <label class="auth-field">
             <span class="auth-label">QQ 号</span>
             <input type="text" id="edit-qq" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="不填就是清除绑定" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">手机号</span>
+            <input type="tel" id="edit-phone" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="不填就是清除绑定" />
           </label>
 
           <label class="auth-field">

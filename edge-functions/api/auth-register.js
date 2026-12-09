@@ -34,6 +34,12 @@ const SESSION_DAYS = 30;
 
 const enc = new TextEncoder();
 const EMAIL_RE = /^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$/;
+/* 手机号只认大陆 11 位。**这里不发短信**：
+   个人主体在阿里云 / 腾讯云开不了短信服务（要企业实名 + 签名报备），
+   所以手机号目前是「选填的联系方式」，不是「验证过的身份」。
+   存储只留 sha256，和邮箱一个待遇，库里看不到明文号码。
+   以后有了资质，加一个 /api/auth-send-sms 就能升级成真验证，数据不用迁。 */
+const PHONE_RE = /^1[3-9]\d{9}$/;
 
 /* ---------- 通用小工具 ---------- */
 
@@ -112,6 +118,8 @@ function validate(body) {
   const password = String(body.password == null ? "" : body.password);
   /* QQ 选填：填了才校验格式，空着就直接跳过 */
   const qq = clean(body.qq, 12).replace(/\D/g, "");
+  /* 手机号也选填，同样只校验格式 */
+  const phone = clean(body.phone, 11).replace(/\D/g, "");
 
   if (username.length < LIMITS.usernameMin) return { error: "用户名至少 " + LIMITS.usernameMin + " 个字" };
   if (!/^[\w\u4e00-\u9fa5·_-]+$/.test(username)) return { error: "用户名只能用中英文、数字、下划线、连字符" };
@@ -120,8 +128,9 @@ function validate(body) {
   if (password.length < LIMITS.passwordMin) return { error: "密码至少 " + LIMITS.passwordMin + " 位" };
   if (password.length > LIMITS.passwordMax) return { error: "密码最多 72 位" };
   if (qq && !/^\d{5,12}$/.test(qq)) return { error: "QQ 号要填 5~12 位数字，不填也行" };
+  if (phone && !PHONE_RE.test(phone)) return { error: "手机号要填 11 位大陆号码，不填也行" };
 
-  return { username, email, code, password, qq };
+  return { username, email, code, password, qq, phone };
 }
 
 /* 列出某个前缀下的占位文件，返回 regId 数组（按字典序） */
@@ -146,9 +155,10 @@ export async function onRequestPost(context) {
   const v = validate(body);
   if (v.error) return json({ ok: false, error: v.error }, 400);
 
-  const { username, email, code, password, qq } = v;
+  const { username, email, code, password, qq, phone } = v;
   const nameKey = await sha256Hex(username.toLowerCase());
   const emailKey = await sha256Hex(email);
+  const phoneKey = phone ? await sha256Hex(phone) : "";
 
   /* --- 0. 先验验证码。放在最前面：码不对就别占用号段和用户名 --- */
   const codeCheck = await verifyEmailCode(store, email, code);
@@ -159,16 +169,21 @@ export async function onRequestPost(context) {
   const qqHitP = qq
     ? store.get("idx/qq-" + qq + ".json", { type: "json", consistency: "strong" })
     : Promise.resolve(null);
+  const phoneHitP = phoneKey
+    ? store.get("idx/phone-" + phoneKey + ".json", { type: "json", consistency: "strong" })
+    : Promise.resolve(null);
 
-  const [nameHit, emailHit, qqHit, counter] = await Promise.all([
+  const [nameHit, emailHit, qqHit, phoneHit, counter] = await Promise.all([
     store.get("idx/name-" + nameKey + ".json", { type: "json", consistency: "strong" }),
     store.get("idx/email-" + emailKey + ".json", { type: "json", consistency: "strong" }),
     qqHitP,
+    phoneHitP,
     store.get("meta/counter.json", { type: "json", consistency: "strong" }),
   ]);
   if (nameHit) return json({ ok: false, error: "这个用户名已经有人用了" }, 409);
   if (emailHit) return json({ ok: false, error: "这个邮箱已经注册过了" }, 409);
   if (qq && qqHit) return json({ ok: false, error: "这个 QQ 号已经注册过了" }, 409);
+  if (phone && phoneHit) return json({ ok: false, error: "这个手机号已经注册过了" }, 409);
 
   const regId = crypto.randomUUID().replace(/-/g, "");
   const baseSid = (counter && Number(counter.lastSid)) || 0;
@@ -182,19 +197,20 @@ export async function onRequestPost(context) {
     store.setJSON("claims/sid-" + tryNo + "/" + regId + ".json", claim),
   ];
   if (qq) writeClaims.push(store.setJSON("claims/qq-" + qq + "/" + regId + ".json", claim));
+  if (phoneKey) writeClaims.push(store.setJSON("claims/phone-" + phoneKey + "/" + regId + ".json", claim));
   await Promise.all(writeClaims);
 
   /* --- 3. 等同一波竞争者落盘，再一次性裁决 --- */
   await new Promise(r => setTimeout(r, SETTLE_MS));
 
-  const listP = qq
-    ? claimants(store, "claims/qq-" + qq + "/")
-    : Promise.resolve([]);
+  const qqListP = qq ? claimants(store, "claims/qq-" + qq + "/") : Promise.resolve([]);
+  const phoneListP = phoneKey ? claimants(store, "claims/phone-" + phoneKey + "/") : Promise.resolve([]);
 
-  const [nameList, emailList, qqList, sidList] = await Promise.all([
+  const [nameList, emailList, qqList, phoneList, sidList] = await Promise.all([
     claimants(store, "claims/name-" + nameKey + "/"),
     claimants(store, "claims/email-" + emailKey + "/"),
-    listP,
+    qqListP,
+    phoneListP,
     claimants(store, "claims/sid-" + tryNo + "/"),
   ]);
 
@@ -206,6 +222,7 @@ export async function onRequestPost(context) {
       store.delete("claims/sid-" + tryNo + "/" + regId + ".json"),
     ];
     if (qq) dels.push(store.delete("claims/qq-" + qq + "/" + regId + ".json"));
+    if (phoneKey) dels.push(store.delete("claims/phone-" + phoneKey + "/" + regId + ".json"));
     await Promise.all(dels).catch(() => {});
     return json({ ok: false, error: msg }, status);
   }
@@ -219,6 +236,9 @@ export async function onRequestPost(context) {
   if (qq && (!qqList.length || qqList[0] !== regId)) {
     return bail("这个 QQ 号已经注册过了", 409);
   }
+  if (phone && (!phoneList.length || phoneList[0] !== regId)) {
+    return bail("这个手机号已经注册过了", 409);
+  }
 
   /* --- 4. 算 SID：在 claimants 里的位置（1 起）--- */
   const rank = sidList.indexOf(regId) + 1;
@@ -231,7 +251,7 @@ export async function onRequestPost(context) {
   const now = new Date().toISOString();
 
   const user = {
-    regId, username, email, qq, sid,
+    regId, username, email, qq, phone, sid,
     avatar: "",                 // 头像相对路径，空着就是默认头像
     salt: b64url(salt), iter: PBKDF2_ITER, hash,
     createdAt: now,
@@ -245,6 +265,7 @@ export async function onRequestPost(context) {
     store.delete(codeCheck.codePath),
   ];
   if (qq) writes.push(store.setJSON("idx/qq-" + qq + ".json", { regId, sid }));
+  if (phoneKey) writes.push(store.setJSON("idx/phone-" + phoneKey + ".json", { regId, sid }));
   /* 号段提示往上推；落后了也不要紧，claims 才是真源 */
   if (Number(sid) > baseSid) {
     writes.push(store.setJSON("meta/counter.json", { lastSid: Number(sid), updatedAt: now }));
@@ -253,13 +274,13 @@ export async function onRequestPost(context) {
 
   /* --- 6. 直接发登录态，不用再登一次 --- */
   const token = await signSession(store, {
-    uid: regId, sid, name: username, email, qq,
+    uid: regId, sid, name: username, email, qq, phone,
     iat: Date.now(),
     exp: Date.now() + SESSION_DAYS * 24 * 3600 * 1000,
   });
 
   return json(
-    { ok: true, sid, username, email, qq, avatar: "" },
+    { ok: true, sid, username, email, qq, phone, avatar: "" },
     200,
     { "Set-Cookie": sessionCookie(token) }
   );
