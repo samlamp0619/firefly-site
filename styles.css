@@ -2120,10 +2120,12 @@ body.auth-open { overflow: hidden; }
   stroke-linejoin: round;
 }
 
-/* 睁眼 / 闭眼两张图，靠 aria-pressed 切换 */
-.auth-pw-eye .auth-eye-off { display: none; }
-.auth-pw-eye[aria-pressed="true"] .auth-eye-on { display: none; }
-.auth-pw-eye[aria-pressed="true"] .auth-eye-off { display: block; }
+/* 睁眼 = 密码正以明文显示（aria-pressed="true"）
+   斜线眼 = 已遮起来（默认）
+   图标表达的是「当前状态」，不是「点一下会变成什么」 */
+.auth-pw-eye .auth-eye-on { display: none; }
+.auth-pw-eye[aria-pressed="true"] .auth-eye-on { display: block; }
+.auth-pw-eye[aria-pressed="true"] .auth-eye-off { display: none; }
 
 /* 强度条：四段，全部变灰 → 逐段点亮，颜色随等级从红走到绿 */
 .auth-pw-meter {
