@@ -57,7 +57,12 @@
 
   const next = new URLSearchParams(location.search).get("next") || "";
 
-  /* settings.html?mode=register / ?mode=reset 可以直接落在对应页签 */
+  /* 侧栏里用 iframe 加载本页时带 ?embed=1：
+     藏掉页面自己的顶栏和页脚，登录成功后也不跳走，改成通知外面刷新徽标。 */
+  const EMBED = new URLSearchParams(location.search).get("embed") === "1";
+  if (EMBED) document.body.dataset.embed = "1";
+
+  /* profile.html?mode=register / ?mode=reset 可以直接落在对应页签 */
   const initialMode = new URLSearchParams(location.search).get("mode");
   if (initialMode === "register" || initialMode === "reset") mode = initialMode;
 
@@ -851,6 +856,11 @@
 
   /* 从别的页面点「登录」跳过来时，成功后就送回去 */
   function goNext() {
+    if (EMBED) {
+      /* 在侧栏里跑，不跳页：告诉外面刷新徽标和红点就够了 */
+      try { parent.postMessage({ type: "profile-auth", loggedIn: true }, location.origin); } catch { /* 跨域就算了 */ }
+      return;
+    }
     if (!next || next === "settings.html") return;
     setTimeout(() => { location.href = next; }, 700);
   }

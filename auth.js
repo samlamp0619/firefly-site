@@ -96,28 +96,65 @@
 
   /* ---------- 左下角徽标 ---------- */
 
+  let avatarEl = null;
+
+  /* 头像圆用 JS 插进去，不用改五个页面的 HTML */
+  function ensureAvatar() {
+    if (!badge) return null;
+    if (avatarEl && avatarEl.isConnected) return avatarEl;
+    avatarEl = badge.querySelector(".sid-badge-avatar");
+    if (!avatarEl) {
+      avatarEl = document.createElement("span");
+      avatarEl.className = "sid-badge-avatar";
+      avatarEl.hidden = true;
+      badge.insertBefore(avatarEl, badge.firstChild);
+    }
+    return avatarEl;
+  }
+
   function renderBadge() {
     if (!badge || !label || !value) return;
+    const av = ensureAvatar();
+
     if (me && me.sid) {
+      badge.classList.add("is-signed-in");
+      badge.title = "已登录：" + (me.username || "") + "，点开个人中心";
+
+      if (av) {
+        av.hidden = false;
+        if (me.avatar) {
+          av.innerHTML = '<img src="' + String(me.avatar).replace(/"/g, "&quot;") + '" alt="" />';
+        } else {
+          av.textContent = String(me.username || "我").slice(0, 1);
+        }
+      }
+
       label.textContent = "SID";
       value.textContent = me.sid;
       value.hidden = false;
-      badge.classList.add("is-signed-in");
-      badge.title = "已登录：" + (me.username || "") + "，点开设置";
     } else {
+      badge.classList.remove("is-signed-in");
+      badge.title = "登录 / 个人中心";
+      if (av) { av.hidden = true; av.innerHTML = ""; }
       label.textContent = "登录";
       value.hidden = true;
-      badge.classList.remove("is-signed-in");
-      badge.title = "登录或注册";
     }
   }
 
   if (badge) {
     badge.addEventListener("click", () => {
-      /* 已在个人中心就不跳了，免得死循环 */
+      /* 已经在个人中心页本身，别自己跳自己 */
       if (document.body.dataset.page === "profile") return;
+
+      /* 有侧栏就呼出侧栏（未登录时里面是登录表单） */
+      if (window.DSH_PANEL && window.DSH_PANEL.open) {
+        if (window.DSH_PANEL.isOpen) window.DSH_PANEL.close();
+        else window.DSH_PANEL.open();
+        return;
+      }
+
+      /* 没引入 panel.js 的页面退回跳页 */
       const next = encodeURIComponent(location.pathname.split("/").pop() || "index.html");
-      /* 未登录也能进：profile.html 里就是登录 / 注册表单 */
       location.href = "profile.html?next=" + next;
     });
   }

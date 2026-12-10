@@ -1942,8 +1942,9 @@ html[data-theme="dark"] .nav-links a {
 .sid-badge.is-signed-in .sid-badge-value {
   font-size: 0.66rem;
   font-weight: 600;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.06em;
   color: var(--ink-soft);
+  opacity: 0.62;
 }
 
 /* 未读消息红点：贴在徽标右上角，超过 99 显示 … */
@@ -1967,6 +1968,129 @@ html[data-theme="dark"] .nav-links a {
 }
 
 .sid-badge-dot[hidden] { display: none; }
+
+/* 登录后徽标左边挂一个小头像圆（没头像就显示首字） */
+.sid-badge-avatar {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  overflow: hidden;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, var(--purple), var(--pink));
+  color: #fff;
+  font-size: 0.62rem;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.sid-badge-avatar[hidden] { display: none; }
+.sid-badge-avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ============================================================
+   个人中心侧栏
+   ============================================================ */
+
+.pp-mask {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: rgba(6, 14, 16, 0.42);
+  -webkit-backdrop-filter: blur(2px);
+  backdrop-filter: blur(2px);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.22s ease;
+}
+
+.pp-mask.is-open { opacity: 1; pointer-events: auto; }
+
+.pp-panel {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 81;
+  /* 真的要占 1/3：1440 屏上是 475px，1920 上是 634px。
+     上下夹一下 —— 窄屏别小于 360，宽屏别超过 640（再宽就成半屏了）。 */
+  width: clamp(360px, 33vw, 640px);
+  display: flex;
+  flex-direction: column;
+  background: var(--card);
+  border-left: 1px solid var(--card-border);
+  box-shadow: -16px 0 48px rgba(0, 0, 0, 0.32);
+  transform: translateX(100%);
+  transition: transform 0.22s ease;
+  overflow: hidden;
+}
+
+.pp-panel.is-open { transform: translateX(0); }
+
+/* 顶栏单独一条，不压在 iframe 上，免得盖住里面的标题 */
+.pp-head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 12px 10px 16px;
+  border-bottom: 1px solid var(--card-border);
+}
+
+.pp-title {
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: 0.04em;
+}
+
+.pp-close {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  font-size: 1.2rem;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.18s, background 0.18s;
+}
+
+.pp-close:hover { color: var(--ink); background: rgba(127, 127, 127, 0.16); }
+.pp-close:focus-visible { outline: 2px solid var(--purple); outline-offset: 1px; }
+
+.pp-frame {
+  flex: 1;
+  width: 100%;
+  border: 0;
+  background: transparent;
+  opacity: 0;
+  transition: opacity 0.18s ease;
+}
+
+/* iframe 加载完才淡入，避免看到白底闪一下 */
+.pp-panel.is-loaded .pp-frame { opacity: 1; }
+
+/* 面板开着时锁住父页面滚动；iframe 内部照常滚 */
+body.pp-locked { overflow: hidden; }
+
+/* 手机上 1/3 放不下东西，直接占满 */
+@media (max-width: 640px) {
+  .pp-panel { width: 100%; }
+}
+
+/* 系统要求减少动效时不做过渡，位置逻辑不变 */
+@media (prefers-reduced-motion: reduce) {
+  .pp-mask, .pp-panel, .pp-frame { transition: none; }
+}
 
 @media (max-width: 560px) {
   .sid-badge { left: 10px; bottom: 10px; font-size: 0.68rem; padding: 4px 9px 4px 8px; }
@@ -3625,6 +3749,28 @@ html[data-theme="dark"] .chat-bg {
    ============================================================ */
 
 .settings-page { min-height: 100vh; }
+
+/* 侧栏里用 iframe 加载本页时（?embed=1）：
+   顶栏、页脚、背景图都不要，上下留白也收紧，让 420px 宽度用得满一点。 */
+body[data-embed="1"] .comm-top,
+body[data-embed="1"] .site-footer,
+body[data-embed="1"] .chat-bg {
+  display: none;
+}
+
+body[data-embed="1"] .settings-main {
+  /* 必须 border-box：不然 width:100% 再把 12px 内边距加在外面，
+     420px 的侧栏里内容会撑到 444px，右边一截被切掉。 */
+  width: 100%;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 12px 12px 24px;
+}
+
+body[data-embed="1"] .settings-card {
+  padding: 16px 16px 18px;
+  border-radius: 14px;
+}
 
 .settings-main {
   width: min(760px, 92%);
