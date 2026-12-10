@@ -112,7 +112,86 @@
     if (forgotBtn) forgotBtn.hidden = isReset;
     if (backBtn) backBtn.hidden = !isReset;
     setMsg("");
+    renderPwMeter();
   }
+
+  /* ---------- 密码强度 + 显隐 ---------- */
+
+  const PW_MIN = 8;   // 和后端 LIMITS.passwordMin 保持一致
+  const PW_LABEL = { 1: "太弱", 2: "一般", 3: "不错", 4: "很强" };
+
+  /* 四档。长度和字符种类各占一块，纯数字 / 纯字母压到两档以内，
+     三连重复扣一档，常见弱口令直接摁到最低。 */
+  function pwScore(pw) {
+    if (!pw) return 0;
+    let s = 0;
+    if (pw.length >= PW_MIN) s += 1;
+    if (pw.length >= 12) s += 1;
+    if (pw.length >= 16) s += 1;
+
+    const kinds = [/[a-z]/, /[A-Z]/, /\d/, /[^A-Za-z0-9]/].filter(re => re.test(pw)).length;
+    if (kinds >= 2) s += 1;
+    if (kinds >= 3) s += 1;
+
+    if (/^\d+$/.test(pw) || /^[A-Za-z]+$/.test(pw)) s = Math.min(s, 2);
+    if (/(.)\1{2,}/.test(pw)) s -= 1;
+    if (/^(?:1234567?8?9?|password|qwerty|abc123|111111|000000|admin)/i.test(pw)) s = 1;
+
+    return Math.max(1, Math.min(4, s));
+  }
+
+  /* 每次都重新查 DOM：applyMode 在模块顶部就会调到这里，
+     那时候下面的常量还没初始化，用模块级 const 会踩 TDZ。 */
+  function renderPwMeter() {
+    const input = $("acct-password");
+    const meter = $("acct-pw-meter");
+    const hint = $("acct-pw-hint");
+    if (!input || !meter) return;
+
+    const v = input.value || "";
+    const wanted = (mode === "register" || mode === "reset");
+
+    if (!wanted || !v) {
+      meter.hidden = true;
+      return;
+    }
+
+    const s = pwScore(v);
+    meter.hidden = false;
+    meter.setAttribute("data-score", String(s));
+
+    const bars = meter.querySelectorAll(".auth-pw-bars i");
+    for (let i = 0; i < bars.length; i++) {
+      bars[i].classList.toggle("is-on", i < s);
+    }
+
+    if (hint) {
+      hint.textContent = v.length < PW_MIN
+        ? "还差 " + (PW_MIN - v.length) + " 位"
+        : PW_LABEL[s];
+    }
+  }
+
+  (function bindPasswordUi() {
+    const input = $("acct-password");
+    const eye = $("acct-pw-eye");
+    if (!input) return;
+
+    input.addEventListener("input", renderPwMeter);
+
+    if (eye) {
+      eye.addEventListener("click", () => {
+        const show = input.type === "password";
+        input.type = show ? "text" : "password";
+        eye.setAttribute("aria-pressed", show ? "true" : "false");
+        eye.setAttribute("aria-label", show ? "隐藏密码" : "显示密码");
+        eye.title = show ? "隐藏密码" : "显示密码";
+        input.focus();
+      });
+    }
+
+    renderPwMeter();
+  })();
 
   /* ---------- 发邮箱验证码 ---------- */
 

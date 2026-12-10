@@ -92,7 +92,26 @@
 
           <label class="auth-field">
             <span class="auth-label" id="acct-password-label">密码<i class="auth-req">*</i></span>
-            <input type="password" id="acct-password" autocomplete="current-password" maxlength="72" />
+            <span class="auth-pw">
+              <input type="password" id="acct-password" autocomplete="current-password" maxlength="72" />
+              <button type="button" class="auth-pw-eye" id="acct-pw-eye"
+                aria-label="显示密码" aria-pressed="false" title="显示密码">
+                <svg class="auth-eye-on" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg class="auth-eye-off" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              </button>
+            </span>
+            <span class="auth-pw-meter" id="acct-pw-meter" hidden>
+              <span class="auth-pw-bars"><i></i><i></i><i></i><i></i></span>
+              <span class="auth-pw-hint" id="acct-pw-hint"></span>
+            </span>
           </label>
 
           <p class="auth-msg" id="acct-msg" role="status"></p>

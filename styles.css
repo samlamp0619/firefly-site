@@ -2081,6 +2081,85 @@ body.auth-open { overflow: hidden; }
 
 .auth-field input::placeholder { color: var(--ink-soft); opacity: 0.7; }
 
+/* ---------- 密码框：右侧眼睛 + 下方强度条 ---------- */
+
+/* 眼睛绝对定位在输入框右边，所以外层要 relative，
+   输入框右侧留出 44px 不会被文字压到图标底下 */
+.auth-pw { position: relative; display: flex; }
+.auth-pw input { flex: 1; min-width: 0; padding-right: 44px; }
+
+.auth-pw-eye {
+  position: absolute;
+  right: 6px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color 0.2s, background 0.2s;
+}
+
+.auth-pw-eye:hover { color: var(--purple); background: rgba(127, 127, 127, 0.14); }
+.auth-pw-eye:focus-visible { outline: 2px solid var(--purple); outline-offset: 1px; }
+
+.auth-pw-eye svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 睁眼 / 闭眼两张图，靠 aria-pressed 切换 */
+.auth-pw-eye .auth-eye-off { display: none; }
+.auth-pw-eye[aria-pressed="true"] .auth-eye-on { display: none; }
+.auth-pw-eye[aria-pressed="true"] .auth-eye-off { display: block; }
+
+/* 强度条：四段，全部变灰 → 逐段点亮，颜色随等级从红走到绿 */
+.auth-pw-meter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.auth-pw-meter[hidden] { display: none; }
+
+.auth-pw-bars { display: flex; gap: 4px; flex: 1; }
+
+.auth-pw-bars i {
+  flex: 1;
+  height: 4px;
+  border-radius: 2px;
+  background: rgba(127, 127, 127, 0.22);
+  transition: background 0.2s;
+}
+
+.auth-pw-meter[data-score="1"] .auth-pw-bars i.is-on { background: #e2565a; }
+.auth-pw-meter[data-score="2"] .auth-pw-bars i.is-on { background: #e8912d; }
+.auth-pw-meter[data-score="3"] .auth-pw-bars i.is-on { background: #b7c93a; }
+.auth-pw-meter[data-score="4"] .auth-pw-bars i.is-on { background: #35c46a; }
+
+.auth-pw-hint {
+  flex: none;
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.auth-pw-meter[data-score="1"] .auth-pw-hint { color: #e2565a; }
+.auth-pw-meter[data-score="4"] .auth-pw-hint { color: #35c46a; }
+
 .auth-msg {
   min-height: 1.3em;
   margin: 0;
