@@ -43,8 +43,55 @@
 
   function setState(next) {
     me = next;
+    unread = 0;
     renderBadge();
     publish();
+    refreshUnread();
+  }
+
+  /* ---------- 未读消息红点 ---------- */
+
+  let dot = null;
+  let unread = 0;
+
+  /* 红点用 JS 插进徽标里，不用改五个页面的 HTML */
+  function ensureDot() {
+    if (!badge) return null;
+    if (dot && dot.isConnected) return dot;
+    dot = badge.querySelector(".sid-badge-dot");
+    if (!dot) {
+      dot = document.createElement("b");
+      dot.className = "sid-badge-dot";
+      dot.hidden = true;
+      badge.appendChild(dot);
+    }
+    return dot;
+  }
+
+  function paintDot() {
+    const d = ensureDot();
+    if (!d) return;
+    if (me && unread > 0) {
+      d.hidden = false;
+      /* 三位数就撑破胶囊了，超过 99 一律显示省略号 */
+      d.textContent = unread > 99 ? "…" : String(unread);
+      d.title = unread + " 条未读消息";
+      if (badge) badge.title = "已登录：" + (me.username || "") + "，" + unread + " 条新消息";
+    } else {
+      d.hidden = true;
+    }
+  }
+
+  async function refreshUnread() {
+    if (!me) { unread = 0; paintDot(); return; }
+    try {
+      const res = await fetch("/api/notices", { credentials: "same-origin", cache: "no-store" });
+      const data = await res.json().catch(() => ({}));
+      if (data && data.ok) {
+        unread = Number(data.unread) || 0;
+        paintDot();
+      }
+    } catch { /* 拉不到就先维持原样，下次可见时再试 */ }
   }
 
   /* ---------- 左下角徽标 ---------- */
@@ -93,6 +140,12 @@
         : null);
     },
     refresh() { return check(); },
+    /* 设置页读完消息后调 set(0) 把红点清掉，不用等下一次轮询 */
+    notices: {
+      get unread() { return unread; },
+      refresh: refreshUnread,
+      set(n) { unread = Math.max(0, Number(n) || 0); paintDot(); },
+    },
   };
 
   /* ---------- 查会话 ---------- */

@@ -60,7 +60,7 @@
         <form class="auth-form" id="acct-form" novalidate>
           <label class="auth-field" id="acct-account-field">
             <span class="auth-label" id="acct-account-label">用户名<i class="auth-req">*</i></span>
-            <input type="text" id="acct-account" autocomplete="username" maxlength="40" placeholder="注册时填的用户名" />
+            <input type="text" id="acct-account" autocomplete="username" maxlength="40" placeholder="用户名或邮箱" />
           </label>
 
           <!-- 注册 / 重设密码时显示：邮箱 -->
@@ -150,6 +150,26 @@
           <div><dt>手机号</dt><dd id="acct-user-phone">—</dd></div>
         </dl>
         <p class="auth-note" id="acct-avatar-msg" role="status"></p>
+
+        <!-- 消息：别人在我帖子下的评论和点赞 -->
+        <section class="mine-block" id="acct-notices">
+          <div class="mine-head">
+            <h3 class="mine-title">消息</h3>
+            <button type="button" class="chat-tool" id="notices-read-all" hidden>全部标为已读</button>
+          </div>
+          <p class="mine-empty" id="notices-empty">还没有消息。别人评论或赞你的帖子时，会出现在这里。</p>
+          <ul class="notice-list" id="notice-list"></ul>
+        </section>
+
+        <!-- 我的发布：含审核中和被拦下的，别人看不到但自己得能看见 -->
+        <section class="mine-block" id="acct-posts">
+          <div class="mine-head">
+            <h3 class="mine-title">我的发布</h3>
+            <span class="mine-count" id="my-posts-count"></span>
+          </div>
+          <p class="mine-empty" id="my-posts-empty">还没发过帖子。</p>
+          <ul class="mypost-list" id="my-post-list"></ul>
+        </section>
 
         <button type="button" class="btn btn-ghost auth-submit" id="acct-edit-toggle">编辑资料</button>
 

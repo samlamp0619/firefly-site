@@ -1916,7 +1916,10 @@ html[data-theme="dark"] .nav-links a {
 
 /* 登录之后把胶囊壳去掉，只留一个淡淡的数字。
    号本身没什么用，撑在左下角反而碍眼；但完全藏起来又不方便自己核对，
-   所以做成「看得见但不打扰」。hover 才提亮。 */
+   所以做成「看得见但不打扰」。hover 才提亮。
+
+   注意这里刻意不用 opacity 淡化整体 —— 那会连未读红点一起变灰。
+   改成只让数字本身淡。 */
 .sid-badge.is-signed-in {
   padding: 2px 6px;
   gap: 0;
@@ -1924,11 +1927,12 @@ html[data-theme="dark"] .nav-links a {
   border-color: transparent;
   backdrop-filter: none;
   -webkit-backdrop-filter: none;
-  opacity: 0.42;
 }
 
+.sid-badge.is-signed-in .sid-badge-value { opacity: 0.42; }
+.sid-badge.is-signed-in:hover .sid-badge-value { opacity: 0.9; }
+
 .sid-badge.is-signed-in:hover {
-  opacity: 0.9;
   transform: none;
   border-color: transparent;
 }
@@ -1941,6 +1945,28 @@ html[data-theme="dark"] .nav-links a {
   letter-spacing: 0.14em;
   color: var(--ink-soft);
 }
+
+/* 未读消息红点：贴在徽标右上角，超过 99 显示 … */
+.sid-badge-dot {
+  position: absolute;
+  top: -5px;
+  right: -7px;
+  min-width: 16px;
+  height: 16px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #e2565a;
+  color: #fff;
+  font-size: 0.6rem;
+  font-weight: 700;
+  line-height: 16px;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  box-shadow: 0 2px 6px rgba(226, 86, 90, 0.45);
+  pointer-events: none;
+}
+
+.sid-badge-dot[hidden] { display: none; }
 
 @media (max-width: 560px) {
   .sid-badge { left: 10px; bottom: 10px; font-size: 0.68rem; padding: 4px 9px 4px 8px; }
@@ -2178,6 +2204,154 @@ body.auth-open { overflow: hidden; }
   justify-content: center;
   margin-top: 2px;
 }
+
+/* ---------- 个人中心：消息 + 我的发布 ---------- */
+
+.mine-block {
+  margin-top: 22px;
+  padding-top: 18px;
+  border-top: 1px dashed var(--card-border);
+}
+
+.mine-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 10px;
+}
+
+.mine-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--ink);
+}
+
+.mine-count {
+  font-size: 0.72rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.mine-empty {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--ink-soft);
+  line-height: 1.7;
+}
+
+.mine-empty[hidden] { display: none; }
+
+.notice-list,
+.mypost-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 340px;
+  overflow-y: auto;
+}
+
+/* 一条消息：头像 + 正文 + 时间 */
+.notice-item {
+  display: flex;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.10);
+  border: 1px solid var(--card-border);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+/* 未读的给一层淡青底，扫一眼就知道哪几条是新的 */
+.notice-item.is-unread {
+  background: rgba(46, 196, 182, 0.10);
+  border-color: rgba(46, 196, 182, 0.34);
+}
+
+.notice-avatar {
+  flex: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  overflow: hidden;
+  background: linear-gradient(135deg, var(--purple), var(--pink));
+  color: #fff;
+  font-size: 0.74rem;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.notice-body { flex: 1; min-width: 0; }
+.notice-line { color: var(--ink); }
+.notice-line b { color: var(--purple); }
+
+.notice-sub {
+  color: var(--ink-soft);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notice-time {
+  flex: none;
+  align-self: flex-start;
+  font-size: 0.66rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 我发过的一条帖子 */
+.mypost-item {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 9px 11px;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.10);
+  border: 1px solid var(--card-border);
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.mypost-main { flex: 1; min-width: 0; }
+
+.mypost-text {
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+}
+
+.mypost-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 0.68rem;
+  color: var(--ink-soft);
+  font-variant-numeric: tabular-nums;
+}
+
+.mypost-status {
+  flex: none;
+  font-size: 0.66rem;
+  padding: 2px 8px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.mypost-status.is-pending { color: #e8912d; background: rgba(232, 145, 45, 0.14); }
+.mypost-status.is-blocked { color: #e2565a; background: rgba(226, 86, 90, 0.14); }
 
 /* 验证码：输入框 + 发送按钮横排 */
 .auth-code-row {

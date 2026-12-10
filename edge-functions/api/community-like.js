@@ -8,6 +8,7 @@
  * 所以并发下不会出现「点了没加上」或「取消不了」的错账。
  */
 import { getStore } from "@edgeone/pages-blob";
+import { findPostKey, pushNotice, dropLikeNotices } from "./community-comments.js";
 
 const STORE = "community";
 const AUTH_STORE = "users";
@@ -87,14 +88,44 @@ export async function onRequestPost(context) {
   const store = getStore(STORE);
   const key = "likes/" + postId + "/" + me.uid + ".json";
 
+  /* 帖子本体只为了拿作者和正文摘要 —— 通知要用。
+     拿不到不影响点赞本身，后面的通知步骤直接跳过。 */
+  let post = null;
+  try {
+    const postKey = await findPostKey(store, postId);
+    if (postKey) post = await store.get(postKey, { type: "json", consistency: "strong" });
+  } catch { /* 忽略 */ }
+
   const cur = await store.get(key, { type: "json", consistency: "strong" });
   if (cur) {
     await store.delete(key);
+    /* 取消赞 → 收回对应的通知，别让人看到「xxx 赞了你」点进去却没赞 */
+    if (post && post.regId) {
+      dropLikeNotices(store, post.regId, me.uid, postId).catch(() => {});
+    }
     const lk = await store.list({ prefix: "likes/" + postId + "/", consistency: "strong" });
     return json({ ok: true, liked: false, likeCount: lk.blobs.length });
   }
 
-  await store.setJSON(key, { ts: Date.now() });
+  const ts = Date.now();
+  await store.setJSON(key, { ts });
+
+  /* 通知帖子作者。自己赞自己不打扰。 */
+  if (post && post.regId && post.regId !== me.uid) {
+    pushNotice(store, post.regId, ts + "-l-" + me.uid + "-" + postId, {
+      id: "like-" + postId + "-" + me.uid,
+      ts,
+      kind: "like",
+      postId,
+      postBody: String(post.body || "").slice(0, 80),
+      fromRegId: me.uid,
+      fromName: me.name || "匿名",
+      fromSid: me.sid || "",
+      body: "",
+      read: false,
+    }).catch(() => {});
+  }
+
   const lk = await store.list({ prefix: "likes/" + postId + "/", consistency: "strong" });
   return json({ ok: true, liked: true, likeCount: lk.blobs.length });
 }

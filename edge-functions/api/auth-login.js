@@ -101,12 +101,15 @@ export async function onRequestPost(context) {
     await store.setJSON(failKey, rec).catch(() => {});
   }
 
-  /* --- 只按用户名查账号。
-         曾经想「纯数字就当成 QQ 号查」，但用户名本身允许是纯数字，
-         会被误判，所以干脆取消 QQ 登录这条路；QQ 只在注册时用一次。 --- */
-  const lookupKey = "idx/name-" + (await sha256Hex(account.toLowerCase())) + ".json";
+  /* --- 用户名和邮箱都能登 ---
+     邮箱必然带 @，用户名不允许 @（注册那边限定了字符集），
+     所以拿到 @ 就只查邮箱索引，没有就只查用户名索引，不多读一次。
+     历史上那句「纯数字当 QQ 号」已经去掉了：用户名本身允许纯数字，会误判。 */
+  const lower = account.toLowerCase();
+  const isEmail = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(lower);
+  const idxKey = (isEmail ? "idx/email-" : "idx/name-") + (await sha256Hex(lower)) + ".json";
 
-  const idx = await store.get(lookupKey, { type: "json", consistency: "strong" });
+  const idx = await store.get(idxKey, { type: "json", consistency: "strong" });
   if (!idx || !idx.regId) {
     await recordFail();
     return json({ ok: false, error: "账号或密码不对" }, 401);

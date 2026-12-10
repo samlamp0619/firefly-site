@@ -92,7 +92,7 @@
        注意用 innerHTML：textContent 会把 <i> 一起清掉。 */
     if (accountLabel) accountLabel.innerHTML = '用户名<i class="auth-req">*</i>';
     accountInput.autocomplete = isReg ? "nickname" : "username";
-    accountInput.placeholder = isReg ? "2~20 个字，注册后不能改" : "注册时填的用户名";
+    accountInput.placeholder = isReg ? "2~20 个字，注册后不能改" : "用户名或邮箱";
 
     /* 重设密码不需要用户名，改看邮箱 */
     if (accountField) accountField.hidden = isReset;
@@ -602,8 +602,128 @@
     if (forms) forms.hidden = false;
     if (view) view.hidden = true;
     if (sub) sub.textContent = "未登录";
+    clearMine();
     applyMode(mode);
   }
+
+  /* ---------- 消息 + 我的发布 ---------- */
+
+  function fmtTime(ts) {
+    const d = new Date(Number(ts) || 0);
+    const p = n => String(n).padStart(2, "0");
+    return (d.getMonth() + 1) + "-" + p(d.getDate()) + " " + p(d.getHours()) + ":" + p(d.getMinutes());
+  }
+
+  function escHtml(s) {
+    return String(s == null ? "" : s).replace(/[&<>"']/g, c => (
+      { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
+    ));
+  }
+
+  function noticeAvatar(n) {
+    if (n.avatar) return '<img class="notice-avatar" src="' + escHtml(n.avatar) + '" alt="" />';
+    return '<span class="notice-avatar">' + escHtml(String(n.fromName || "?").slice(0, 1)) + '</span>';
+  }
+
+  function renderNotices(data) {
+    const list = $("notice-list");
+    const empty = $("notices-empty");
+    const readAll = $("notices-read-all");
+    if (!list) return;
+
+    const items = (data && data.items) || [];
+    list.innerHTML = items.map(n => {
+      const act = n.kind === "comment" ? " 评论了你的帖子" : " 赞了你的帖子";
+      const sub = n.kind === "comment"
+        ? String(n.body || "")
+        : (String(n.postBody || "").slice(0, 40) || "你的帖子");
+      return '<li class="notice-item' + (n.read ? "" : " is-unread") + '">' +
+          noticeAvatar(n) +
+          '<div class="notice-body">' +
+            '<div class="notice-line"><b>' + escHtml(n.fromName) + '</b>' + act + '</div>' +
+            '<div class="notice-sub">' + escHtml(sub) + '</div>' +
+          '</div>' +
+          '<time class="notice-time">' + fmtTime(n.ts) + '</time>' +
+        '</li>';
+    }).join("");
+
+    if (empty) empty.hidden = items.length > 0;
+    if (readAll) readAll.hidden = !(data && Number(data.unread) > 0);
+  }
+
+  function renderMyPosts(data) {
+    const list = $("my-post-list");
+    const empty = $("my-posts-empty");
+    const count = $("my-posts-count");
+    if (!list) return;
+
+    const items = (data && data.posts) || [];
+    list.innerHTML = items.map(p => {
+      const blocked = p.status === "blocked";
+      const pending = p.status === "pending";
+      const label = blocked ? "被拦下" : (pending ? "审核中" : "");
+      const cls = blocked ? " is-blocked" : (pending ? " is-pending" : "");
+      return '<li class="mypost-item">' +
+          '<div class="mypost-main">' +
+            '<div class="mypost-text">' + escHtml(String(p.body || "").slice(0, 120)) + '</div>' +
+            '<div class="mypost-meta">' +
+              '<span>' + fmtTime(p.ts) + '</span>' +
+              '<span>赞 ' + (Number(p.likeCount) || 0) + '</span>' +
+              '<span>评论 ' + (Number(p.commentCount) || 0) + '</span>' +
+              (p.reviewReason ? '<span>' + escHtml(p.reviewReason) + '</span>' : '') +
+            '</div>' +
+          '</div>' +
+          (label ? '<span class="mypost-status' + cls + '">' + label + '</span>' : '') +
+        '</li>';
+    }).join("");
+
+    if (empty) empty.hidden = items.length > 0;
+    if (count) count.textContent = items.length ? "共 " + items.length + " 条" : "";
+  }
+
+  async function loadMine() {
+    const [n, p] = await Promise.all([
+      api("/api/notices").catch(() => null),
+      api("/api/my-posts").catch(() => null),
+    ]);
+    if (n) renderNotices(n);
+    if (p) renderMyPosts(p);
+    if (n && window.DSH_AUTH && window.DSH_AUTH.notices) {
+      window.DSH_AUTH.notices.set(Number(n.unread) || 0);
+    }
+  }
+
+  function clearMine() {
+    const list = $("notice-list");
+    const plist = $("my-post-list");
+    if (list) list.innerHTML = "";
+    if (plist) plist.innerHTML = "";
+    const ne = $("notices-empty");
+    const pe = $("my-posts-empty");
+    if (ne) ne.hidden = false;
+    if (pe) pe.hidden = false;
+    const ra = $("notices-read-all");
+    if (ra) ra.hidden = true;
+    const c = $("my-posts-count");
+    if (c) c.textContent = "";
+  }
+
+  (function bindReadAll() {
+    const btn = $("notices-read-all");
+    if (!btn) return;
+    btn.addEventListener("click", async () => {
+      btn.disabled = true;
+      try {
+        await api("/api/notices", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ all: true }),
+        });
+        await loadMine();
+      } catch { /* 失败就保持原样，用户还能再点一次 */ }
+      btn.disabled = false;
+    });
+  })();
 
   function showLoggedIn(user) {
     const forms = $("acct-forms");
@@ -622,6 +742,9 @@
     if ($("acct-user-email")) $("acct-user-email").textContent = user.email || "—";
     if ($("acct-user-qq")) $("acct-user-qq").textContent = user.qq || "—";
     if ($("acct-user-phone")) $("acct-user-phone").textContent = user.phone || "—";
+
+    /* 消息和发布列表是后加载的，先让页面出来再填 */
+    loadMine();
   }
 
   function syncAccount(user) {

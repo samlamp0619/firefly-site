@@ -103,6 +103,45 @@ function newId() {
   return crypto.randomUUID().replace(/-/g, "").slice(0, 12);
 }
 
+/* ---------- 消息通知 ---------- *
+ * 别人评论或点赞我的帖子时，往 notices/<我>/ 下写一条。
+ * 键以时间戳开头，所以 list 出来就是时间序，裁剪时删的是最旧那批：
+ *   <ts>-c-<commentId>.json              每条评论一条
+ *   <ts>-l-<fromRegId>-<postId>.json     点赞，同样内容重复点会多条，
+ *                                        读的时候按 from+post 去重，只留最新那条
+ */
+const NOTICE_KEEP = 120;
+
+export async function pushNotice(store, toRegId, keyName, data) {
+  if (!toRegId || !keyName || !data) return false;
+  const prefix = "notices/" + toRegId + "/";
+  try {
+    await store.setJSON(prefix + keyName + ".json", data);
+    /* 顺手裁一下，免得一个热门帖子把通知区撑爆 */
+    const r = await store.list({ prefix, consistency: "strong" });
+    if (r.blobs.length > NOTICE_KEEP) {
+      const keys = r.blobs.map(b => b.key).sort();
+      const old = keys.slice(0, keys.length - NOTICE_KEEP);
+      await Promise.all(old.map(k => store.delete(k).catch(() => {})));
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/* 取消点赞时把这个人对这篇的点赞通知全删掉 */
+export async function dropLikeNotices(store, toRegId, fromRegId, postId) {
+  if (!toRegId || !fromRegId || !postId) return;
+  const prefix = "notices/" + toRegId + "/";
+  try {
+    const r = await store.list({ prefix, consistency: "strong" });
+    const tail = "-l-" + fromRegId + "-" + postId + ".json";
+    const hit = r.blobs.map(b => b.key).filter(k => k.endsWith(tail));
+    await Promise.all(hit.map(k => store.delete(k).catch(() => {})));
+  } catch { /* 删不掉不影响点赞本身 */ }
+}
+
 /* 作者信息（黄V + 头像）：同一页里同一个作者只查一次 */
 const AUTHOR_CACHE = new Map();
 async function authorMeta(regId) {
@@ -118,7 +157,7 @@ async function authorMeta(regId) {
 }
 
 /* 找到帖子本体（信息流里的键是 posts/<ts>-<id>.json） */
-async function findPostKey(store, postId) {
+export async function findPostKey(store, postId) {
   const r = await store.list({ prefix: "posts/", consistency: "strong" });
   return r.blobs.map(b => b.key).find(k => k.indexOf("-" + postId + ".json") > 0) || "";
 }
@@ -200,6 +239,20 @@ async function create(context, store) {
   ]);
 
   scheduleReview(store, commentKey, text);
+
+  /* 通知帖子作者。自己评论自己的帖子不打扰。 */
+  if (post.regId && post.regId !== me.uid) {
+    pushNotice(store, post.regId, now + "-c-" + id, {
+      id, ts: now, kind: "comment",
+      postId,
+      postBody: String(post.body || "").slice(0, 80),
+      fromRegId: me.uid,
+      fromName: me.name || "匿名",
+      fromSid: me.sid || "",
+      body: text.slice(0, 120),
+      read: false,
+    }).catch(() => {});
+  }
 
   return json({ ok: true, comment: {
     id, ts: now, name: comment.name, sid: comment.sid, body: text, mine: true, status: "pending",
