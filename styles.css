@@ -2088,18 +2088,44 @@ html[data-theme="dark"] .nav-links a {
 /* 面板开着时锁住父页面滚动；iframe 内部照常滚 */
 body.pp-locked { overflow: hidden; }
 
-/* 手机上 1/3 放不下东西，直接占满；占满时不留边也不做圆角。
-   这里**不要**动 transform —— 那会盖掉 .pp-panel.is-open 的归位，
-   面板永远打不开。默认那条 calc(-100% - 20px) 在手机上只是多滑 20px，无害。 */
+/* 手机上 1/3 放不下东西：改成从底部升起，占 88vh 不到顶，
+   留一截页面在上面，能看出「这是个浮层」而不是换了个页面。
+   这里**必须**重新声明 .is-open 的归位 —— 上面那条是 translateX(0)，
+   同优先级下这里如果只写 .pp-panel 的 translateY(100%)，
+   会把归位覆盖掉，面板永远停在屏幕外。 */
 @media (max-width: 640px) {
   .pp-panel {
-    width: 100%;
-    top: 0;
-    bottom: 0;
+    top: auto;
     left: 0;
-    border-radius: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: min(88vh, 720px);
     border: 0;
+    border-top: 1px solid var(--card-border);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -16px 48px rgba(0, 0, 0, 0.4);
+    transform: translateY(100%);
   }
+
+  .pp-panel.is-open { transform: translateY(0); }
+
+  /* 顶部把手，暗示这块可以往下推 */
+  .pp-panel::before {
+    content: "";
+    position: absolute;
+    top: 6px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
+    border-radius: 2px;
+    background: var(--card-border);
+    z-index: 2;
+    pointer-events: none;
+  }
+
+  .pp-head { padding-top: 18px; }
 }
 
 /* 系统要求减少动效时不做过渡，位置逻辑不变 */
