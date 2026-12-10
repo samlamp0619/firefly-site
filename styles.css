@@ -2205,6 +2205,14 @@ body.auth-open { overflow: hidden; }
   margin-top: 2px;
 }
 
+/* 设置页里那个「打开个人中心」的按钮是个 <a>，按 .btn 的写法补一下 */
+#go-profile {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-decoration: none;
+}
+
 /* ---------- 个人中心：消息 + 我的发布 ---------- */
 
 .mine-block {

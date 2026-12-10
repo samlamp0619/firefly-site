@@ -8,9 +8,9 @@
  *   2. 左下角徽标显示「登录」或「SID 00001」
  *   3. 点徽标跳到设置页
  *
- * 登录 / 注册 / 退出的表单在设置页（settings.html），由 settings.js 处理。
+ * 登录 / 注册 / 退出的表单在个人中心（profile.html），由 profile.js 处理。
  * 以前三个页面各塞一份弹窗，登录状态还要在社区的 chat 里同步，
- * 现在集中到设置页，页面里只剩这一个状态灯。
+ * 现在集中到个人中心，页面里只剩这一个状态灯。
  * ============================================================
  */
 (() => {
@@ -114,10 +114,11 @@
 
   if (badge) {
     badge.addEventListener("click", () => {
-      /* 已在设置页就不跳了，免得死循环 */
-      if (document.body.dataset.page === "settings") return;
+      /* 已在个人中心就不跳了，免得死循环 */
+      if (document.body.dataset.page === "profile") return;
       const next = encodeURIComponent(location.pathname.split("/").pop() || "index.html");
-      location.href = "settings.html?next=" + next + (me ? "#account" : "#login");
+      /* 未登录也能进：profile.html 里就是登录 / 注册表单 */
+      location.href = "profile.html?next=" + next;
     });
   }
 

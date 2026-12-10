@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="description" content="个人中心：资料、头像、消息和我的发布。" />
+  <meta name="theme-color" content="#0d181c" />
+  <title>个人中心 · 萨姆萤光灯</title>
+
+  <script>
+    (function () {
+      var dark = true;
+      try {
+        var saved = localStorage.getItem("theme");
+        if (saved) dark = saved === "dark";
+      } catch (e) { /* 无 localStorage 时按默认深色走 */ }
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute("content", dark ? "#0d181c" : "#fdf2ff");
+    })();
+  </script>
+
+  <script>
+    if (location.protocol === "http:" && location.hostname !== "127.0.0.1" && location.hostname !== "localhost") {
+      location.replace("https://" + location.host + location.pathname + location.search + location.hash);
+    }
+  </script>
+
+  <link rel="stylesheet" href="assets/fonts/fonts.css" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body class="settings-page" data-page="profile">
+
+  <div class="chat-bg" aria-hidden="true"></div>
+
+  <header class="comm-top">
+    <a class="comm-back" href="index.html">← 主页</a>
+    <h1 class="comm-top-title">个人中心</h1>
+    <nav class="page-nav" aria-label="站内导航">
+      <a href="settings.html">设置</a>
+    </nav>
+  </header>
+
+  <main class="settings-main">
+
+    <!-- ================= 账号 ================= -->
+    <section class="settings-card glass" id="account">
+      <div class="settings-head">
+        <h2>账号</h2>
+        <span class="settings-sub" id="acct-sub">未登录</span>
+      </div>
+
+      <!-- 未登录：登录 / 注册 -->
+      <div id="acct-forms">
+        <div class="auth-tabs" role="tablist">
+          <button type="button" class="auth-tab is-active" data-mode="login" role="tab" aria-selected="true">登录</button>
+          <button type="button" class="auth-tab" data-mode="register" role="tab" aria-selected="false">注册</button>
+        </div>
+
+        <form class="auth-form" id="acct-form" novalidate>
+          <label class="auth-field" id="acct-account-field">
+            <span class="auth-label" id="acct-account-label">用户名<i class="auth-req">*</i></span>
+            <input type="text" id="acct-account" autocomplete="username" maxlength="40" placeholder="用户名或邮箱" />
+          </label>
+
+          <!-- 注册 / 重设密码时显示：邮箱 -->
+          <label class="auth-field" id="acct-email-field" hidden>
+            <span class="auth-label">邮箱<i class="auth-req">*</i></span>
+            <input type="email" id="acct-email" autocomplete="email" maxlength="120" placeholder="you@example.com" />
+          </label>
+
+          <!-- 注册 / 重设密码时显示：验证码 -->
+          <div class="auth-field" id="acct-code-field" hidden>
+            <span class="auth-label">验证码<i class="auth-req">*</i></span>
+            <div class="auth-code-row">
+              <input type="text" id="acct-code" inputmode="numeric" autocomplete="one-time-code"
+                maxlength="6" placeholder="邮件里那 6 位" />
+              <button type="button" class="btn btn-ghost auth-code-btn" id="acct-send-code">发验证码</button>
+            </div>
+          </div>
+
+          <label class="auth-field" id="acct-qq-field" hidden>
+            <span class="auth-label">QQ 号</span>
+            <input type="text" id="acct-qq" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="不填也行" />
+          </label>
+
+          <label class="auth-field" id="acct-phone-field" hidden>
+            <span class="auth-label">手机号</span>
+            <input type="tel" id="acct-phone" inputmode="numeric" autocomplete="tel"
+              maxlength="11" placeholder="选填，方便以后找回账号" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label" id="acct-password-label">密码<i class="auth-req">*</i></span>
+            <span class="auth-pw">
+              <input type="password" id="acct-password" autocomplete="current-password" maxlength="72" />
+              <button type="button" class="auth-pw-eye" id="acct-pw-eye"
+                aria-label="显示密码" aria-pressed="false" title="显示密码">
+                <svg class="auth-eye-on" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z" />
+                  <circle cx="12" cy="12" r="3" />
+                </svg>
+                <svg class="auth-eye-off" viewBox="0 0 24 24" aria-hidden="true">
+                  <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94" />
+                  <path d="M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19" />
+                  <path d="M14.12 14.12a3 3 0 1 1-4.24-4.24" />
+                  <line x1="1" y1="1" x2="23" y2="23" />
+                </svg>
+              </button>
+            </span>
+            <span class="auth-pw-meter" id="acct-pw-meter" hidden>
+              <span class="auth-pw-bars"><i></i><i></i><i></i><i></i></span>
+              <span class="auth-pw-hint" id="acct-pw-hint"></span>
+            </span>
+          </label>
+
+          <p class="auth-msg" id="acct-msg" role="status"></p>
+          <button type="submit" class="btn btn-primary auth-submit" id="acct-submit">登录账号</button>
+
+          <div class="auth-links">
+            <button type="button" class="auth-link" id="acct-forgot">忘记密码？</button>
+            <button type="button" class="auth-link" id="acct-back-login" hidden>← 返回登录</button>
+          </div>
+        </form>
+      </div>
+
+      <!-- 已登录 -->
+      <div id="acct-view" hidden>
+        <div class="acct-profile">
+          <div class="acct-avatar" id="acct-avatar">
+            <img id="acct-avatar-img" alt="我的头像" hidden />
+            <span id="acct-avatar-ph">流</span>
+          </div>
+          <div class="acct-profile-text">
+            <b id="acct-nick">—</b>
+            <span class="acct-profile-sub" id="acct-verified-tag" hidden>黄 V 认证</span>
+          </div>
+          <div class="acct-avatar-actions">
+            <button type="button" class="btn btn-ghost settings-btn" id="acct-avatar-pick">换头像</button>
+            <button type="button" class="btn btn-ghost settings-btn" id="acct-avatar-clear" hidden>恢复默认</button>
+          </div>
+          <input type="file" id="acct-avatar-file" accept="image/png,image/jpeg,image/webp,image/gif" hidden />
+        </div>
+
+        <dl class="auth-facts">
+          <div><dt>用户名</dt><dd id="acct-name">—</dd></div>
+          <div><dt>SID</dt><dd class="auth-my-sid" id="acct-sid">—</dd></div>
+          <div><dt>邮箱</dt><dd id="acct-user-email">—</dd></div>
+          <div><dt>QQ 号</dt><dd id="acct-user-qq">—</dd></div>
+          <div><dt>手机号</dt><dd id="acct-user-phone">—</dd></div>
+        </dl>
+        <p class="auth-note" id="acct-avatar-msg" role="status"></p>
+
+        <!-- 消息：别人在我帖子下的评论和点赞 -->
+        <section class="mine-block" id="acct-notices">
+          <div class="mine-head">
+            <h3 class="mine-title">消息</h3>
+            <button type="button" class="chat-tool" id="notices-read-all" hidden>全部标为已读</button>
+          </div>
+          <p class="mine-empty" id="notices-empty">还没有消息。别人评论或赞你的帖子时，会出现在这里。</p>
+          <ul class="notice-list" id="notice-list"></ul>
+        </section>
+
+        <!-- 我的发布：含审核中和被拦下的，别人看不到但自己得能看见 -->
+        <section class="mine-block" id="acct-posts">
+          <div class="mine-head">
+            <h3 class="mine-title">我的发布</h3>
+            <span class="mine-count" id="my-posts-count"></span>
+          </div>
+          <p class="mine-empty" id="my-posts-empty">还没发过帖子。</p>
+          <ul class="mypost-list" id="my-post-list"></ul>
+        </section>
+
+        <button type="button" class="btn btn-ghost auth-submit" id="acct-edit-toggle">编辑资料</button>
+
+        <!-- 编辑资料：默认收起 -->
+        <form class="acct-edit-form" id="acct-edit-form" hidden novalidate>
+          <label class="auth-field">
+            <span class="auth-label">用户名<i class="auth-req">*</i></span>
+            <input type="text" id="edit-username" maxlength="20" autocomplete="nickname" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">QQ 号</span>
+            <input type="text" id="edit-qq" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="不填就是清除绑定" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">手机号</span>
+            <input type="tel" id="edit-phone" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="不填就是清除绑定" />
+          </label>
+
+          <label class="auth-field">
+            <span class="auth-label">邮箱</span>
+            <input type="email" id="edit-email" maxlength="120" autocomplete="email" />
+          </label>
+
+          <!-- 邮箱改了才出现 -->
+          <div class="auth-field" id="edit-code-field" hidden>
+            <span class="auth-label">新邮箱验证码<i class="auth-req">*</i></span>
+            <div class="auth-code-row">
+              <input type="text" id="edit-code" inputmode="numeric" autocomplete="one-time-code"
+                maxlength="6" placeholder="新邮箱收到的 6 位" />
+              <button type="button" class="btn btn-ghost auth-code-btn" id="edit-send-code">发验证码</button>
+            </div>
+          </div>
+
+          <p class="auth-msg" id="edit-msg" role="status"></p>
+
+          <div class="acct-edit-actions">
+            <button type="button" class="btn btn-ghost" id="edit-cancel">取消</button>
+            <button type="submit" class="btn btn-primary" id="edit-save">保存</button>
+          </div>
+        </form>
+
+        <button type="button" class="btn btn-ghost auth-submit" id="acct-logout">退出登录</button>
+      </div>
+    </section>
+
+    <!-- ================= 外观 ================= -->
+
+  </main>
+
+  <footer class="site-footer">
+    <p>© <span id="year"></span> 萨姆萤光灯</p>
+    <p class="footer-beian">
+      <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">沪ICP备2026065773号-1</a>
+    </p>
+  </footer>
+
+  <!-- 头像裁剪：选完图先在这儿调整，确定后才上传 -->
+  <div class="crop-mask" id="crop-mask" hidden>
+    <div class="crop-panel" role="dialog" aria-modal="true" aria-label="调整头像">
+      <h2 class="crop-title">调整头像</h2>
+      <p class="crop-tip">拖动图片挪位置，滑块缩放。虚线圆外面会被切掉。</p>
+
+      <div class="crop-stage" id="crop-stage">
+        <img class="crop-img" id="crop-img" alt="" />
+      </div>
+
+      <div class="crop-zoom">
+        <span class="crop-zoom-label">缩放</span>
+        <input type="range" id="crop-range" min="1" max="3" step="0.01" value="1" aria-label="缩放" />
+        <span class="crop-zoom-val" id="crop-zoom-val">1.0×</span>
+      </div>
+
+      <div class="crop-actions">
+        <button type="button" class="btn btn-ghost" id="crop-cancel">取消</button>
+        <button type="button" class="btn btn-primary" id="crop-ok">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script defer src="auth.js"></script>
+  <script defer src="profile.js"></script>
+</body>
+</html>

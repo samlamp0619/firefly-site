@@ -663,7 +663,7 @@
   /* 登录入口统一在设置页；带上 next 参数，登录完自动回到对话页 */
   function requireLogin() {
     const page = location.pathname.split("/").pop() || "chat.html";
-    location.href = "settings.html?next=" + encodeURIComponent(page) + "#account";
+    location.href = "profile.html?next=" + encodeURIComponent(page);
   }
 
   function applyAuth(loggedIn) {
