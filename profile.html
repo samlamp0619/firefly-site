@@ -47,7 +47,6 @@
     <section class="settings-card glass" id="account">
       <div class="settings-head">
         <h2>账号</h2>
-        <span class="settings-sub" id="acct-sub">未登录</span>
       </div>
 
       <!-- 未登录：登录 / 注册 -->
@@ -74,20 +73,14 @@
             <span class="auth-label">验证码<i class="auth-req">*</i></span>
             <div class="auth-code-row">
               <input type="text" id="acct-code" inputmode="numeric" autocomplete="one-time-code"
-                maxlength="6" placeholder="邮件里那 6 位" />
+                maxlength="6" />
               <button type="button" class="btn btn-ghost auth-code-btn" id="acct-send-code">发验证码</button>
             </div>
           </div>
 
           <label class="auth-field" id="acct-qq-field" hidden>
             <span class="auth-label">QQ 号</span>
-            <input type="text" id="acct-qq" inputmode="numeric" autocomplete="off" maxlength="12" placeholder="不填也行" />
-          </label>
-
-          <label class="auth-field" id="acct-phone-field" hidden>
-            <span class="auth-label">手机号</span>
-            <input type="tel" id="acct-phone" inputmode="numeric" autocomplete="tel"
-              maxlength="11" placeholder="选填，方便以后找回账号" />
+            <input type="text" id="acct-qq" inputmode="numeric" autocomplete="off" maxlength="12" />
           </label>
 
           <label class="auth-field">
@@ -157,7 +150,7 @@
             <h3 class="mine-title">消息</h3>
             <button type="button" class="chat-tool" id="notices-read-all" hidden>全部标为已读</button>
           </div>
-          <p class="mine-empty" id="notices-empty">还没有消息。别人评论或赞你的帖子时，会出现在这里。</p>
+          <p class="mine-empty" id="notices-empty">还没有消息。</p>
           <ul class="notice-list" id="notice-list"></ul>
         </section>
 
@@ -182,12 +175,12 @@
 
           <label class="auth-field">
             <span class="auth-label">QQ 号</span>
-            <input type="text" id="edit-qq" inputmode="numeric" maxlength="12" autocomplete="off" placeholder="不填就是清除绑定" />
+            <input type="text" id="edit-qq" inputmode="numeric" maxlength="12" autocomplete="off" />
           </label>
 
           <label class="auth-field">
             <span class="auth-label">手机号</span>
-            <input type="tel" id="edit-phone" inputmode="numeric" maxlength="11" autocomplete="tel" placeholder="不填就是清除绑定" />
+            <input type="tel" id="edit-phone" inputmode="numeric" maxlength="11" autocomplete="tel" />
           </label>
 
           <label class="auth-field">
@@ -195,12 +188,11 @@
             <input type="email" id="edit-email" maxlength="120" autocomplete="email" />
           </label>
 
-          <!-- 邮箱改了才出现 -->
           <div class="auth-field" id="edit-code-field" hidden>
             <span class="auth-label">新邮箱验证码<i class="auth-req">*</i></span>
             <div class="auth-code-row">
               <input type="text" id="edit-code" inputmode="numeric" autocomplete="one-time-code"
-                maxlength="6" placeholder="新邮箱收到的 6 位" />
+                maxlength="6" />
               <button type="button" class="btn btn-ghost auth-code-btn" id="edit-send-code">发验证码</button>
             </div>
           </div>
@@ -232,8 +224,6 @@
   <div class="crop-mask" id="crop-mask" hidden>
     <div class="crop-panel" role="dialog" aria-modal="true" aria-label="调整头像">
       <h2 class="crop-title">调整头像</h2>
-      <p class="crop-tip">拖动图片挪位置，滑块缩放。虚线圆外面会被切掉。</p>
-
       <div class="crop-stage" id="crop-stage">
         <img class="crop-img" id="crop-img" alt="" />
       </div>
