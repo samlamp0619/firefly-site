@@ -17,15 +17,24 @@
 
   /* 素材都是自己做的静帧，直接下载原图。
      file 留空就显示「还没有下载」，填上就出现下载按钮。
-     filename 是下载到本地时的文件名，不写就用 file 的最后一段。 */
+     filename 是下载到本地时的文件名，统一用「投稿日期-曲目」，
+     下载下来按名字排就是时间序，找起来方便。 */
   const MATERIALS = [
+    {
+      title: "白月光与朱砂痣",
+      cover: "assets/materials/baiyueguang.jpg",
+      file: "assets/materials/baiyueguang.jpg",
+      filename: "12-11-白月光与朱砂痣.jpg",
+      tags: ["背景", "翻唱用"],
+      note: "12-11 投稿",
+    },
     {
       title: "譬如我",
       cover: "assets/materials/piruwo.jpg",
       file: "assets/materials/piruwo.jpg",
-      filename: "譬如我-视频素材.png",
+      filename: "12-04-譬如我.jpg",
       tags: ["背景", "翻唱用"],
-      note: "12-04 发稿",
+      note: "12-04 投稿",
     },
   ];
 
