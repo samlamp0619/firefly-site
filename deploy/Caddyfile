@@ -9,6 +9,12 @@ samlamp.top, www.samlamp.top {
 
 	root * /srv/samlamp/app
 
+	handle /android/* {
+		reverse_proxy 127.0.0.1:3068 {
+			flush_interval 100ms
+		}
+	}
+
 	# 接口转给本机 Node，别缓存
 	handle /api/* {
 		reverse_proxy 127.0.0.1:3000 {
