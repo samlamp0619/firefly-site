@@ -9,7 +9,7 @@
  * 帖子记录里只存一个 commentCount 当缓存（显示用），真实条数以这里的文件数为准。
  */
 import { getStore } from "@edgeone/pages-blob";
-import { scheduleReview, reviewStateOf } from "./community-posts.js";
+import { scheduleReview, reviewStateOf, communityMuted } from "./community-posts.js";
 
 const STORE = "community";
 const AUTH_STORE = "users";
@@ -194,6 +194,7 @@ async function listComments(context, store) {
 async function create(context, store) {
   const me = await session(context.request);
   if (!me) return json({ ok: false, error: "先登录一下" }, 401);
+  if (await communityMuted(me.uid)) return json({ ok: false, error: "此账号已被社区禁言，暂时不能发帖或评论" }, 403);
 
   let body;
   try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
@@ -217,7 +218,7 @@ async function create(context, store) {
   const postKey = await findPostKey(store, postId);
   if (!postKey) return json({ ok: false, error: "这条帖子没了" }, 404);
   const post = await store.get(postKey, { type: "json", consistency: "strong" });
-  if (!post) return json({ ok: false, error: "这条帖子没了" }, 404);
+  if (!post || reviewStateOf(post) === "blocked") return json({ ok: false, error: "这条帖子没了" }, 404);
 
   const existing = await store.list({ prefix: "comments/" + postId + "/", consistency: "strong" });
   if (existing.blobs.length >= MAX_PER_POST) {

@@ -152,7 +152,7 @@ export async function scheduleReview(store, key, text) {
 
   try {
     const cur = await store.get(key, { type: "json", consistency: "strong" });
-    if (!cur) return;
+    if (!cur || cur.moderatedAt) return;
     const next = Object.assign({}, cur, {
       status: rec.verdict === "BLOCK" ? "blocked" : "ok",
       reviewReason: rec.reason || "",
@@ -247,9 +247,15 @@ async function feed(context, store) {
 }
 
 /* ---------- 发帖 ---------- */
+export async function communityMuted(regId) {
+  const user = await getStore(AUTH_STORE).get("users/" + regId + ".json", { type: "json", consistency: "strong" });
+  return user?.communityMuted === true;
+}
+
 async function create(context, store) {
   const me = await session(context.request);
   if (!me) return json({ ok: false, error: "先登录一下" }, 401);
+  if (await communityMuted(me.uid)) return json({ ok: false, error: "此账号已被社区禁言，暂时不能发帖或评论" }, 403);
 
   let body;
   try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }

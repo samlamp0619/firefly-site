@@ -16,6 +16,11 @@ const MAX_TEXT = 500;
 const DAILY_NORMAL = 15;
 const DAILY_VERIFIED = 300;
 
+export function chatPolicy(user) {
+  const verified = !!user?.verified;
+  return { verified, paused: user?.chatPaused === true, limit: verified ? DAILY_VERIFIED : DAILY_NORMAL };
+}
+
 /* 上下文窗口：同一个 session 攒够这么多条就换一个。
  * AstrBot 是按 sessionId 记上下文的，换 id 就等于「重新开始聊」，
  * 模型不用把几十轮历史一起塞进 prompt，token 消耗和延迟都能压住。
@@ -167,8 +172,8 @@ export async function onRequestPost(context) {
 
   /* 额度：黄V 宽松得多，普通用户每天 15 条 */
   const user = await userStore.get("users/" + me.uid + ".json", { type: "json", consistency: "strong" });
-  const verified = !!(user && user.verified);
-  const limit = verified ? DAILY_VERIFIED : DAILY_NORMAL;
+  const { verified, paused, limit } = chatPolicy(user);
+  if (paused) return json({ ok: false, error: "管理员已暂停此账号的对话权限" }, 403);
 
   const day = bjDay();
   const quotaKey = "quota/" + me.uid + "-" + day + ".json";

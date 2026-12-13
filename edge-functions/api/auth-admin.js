@@ -49,10 +49,13 @@ async function hashPassword(password, salt, iterations) {
   return hex(bits);
 }
 
+export async function validAdminToken(token) {
+  return !!token && (await sha256Hex(token)) === TOKEN_SHA256;
+}
+
 async function authorize(context) {
   const token = new URL(context.request.url).searchParams.get("token") || "";
-  if (!token) return false;
-  return (await sha256Hex(token)) === TOKEN_SHA256;
+  return validAdminToken(token);
 }
 
 /* SID 占用表：从 claims/sid-<n>/ 解析出 { sid, regId, num } */
