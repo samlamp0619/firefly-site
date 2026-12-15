@@ -189,15 +189,6 @@
       });
     }
 
-    const search = $("works-search");
-    if (search) {
-      search.addEventListener("input", () => {
-        keyword = search.value || "";
-        shown = PAGE_SIZE;
-        renderGrid();
-      });
-    }
-
     const more = $("works-more");
     if (more) {
       more.addEventListener("click", () => {
