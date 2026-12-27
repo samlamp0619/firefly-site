@@ -518,10 +518,191 @@
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
 
-  /* ============================================================
-     诊断
-     ============================================================ */
+  /* AI 对话配置：密钥仅以写入参数传给本站，读取时只得到 hasKey。 */
+  const fetchedModels = new Map();
+  let ai = null;
+  let dirty = false;
+  const fields = $("ai-fields");
+  const modelSelect = $("ai-model");
+  const customModel = $("ai-model-custom");
+  const provider = $("ai-provider");
+  const apiKey = $("ai-key");
+  const modelStatus = $("ai-model-status");
+  const autoOn = $("auto-enabled");
+  const openChat = $("ai-enabled");
+  const preview = $("auto-preview");
 
+  function aiMsg(text, failed = false) {
+    $("ai-msg").textContent = text;
+    if (failed) $("ai-msg").scrollIntoView({block:"nearest"});
+    $("ai-msg").className = "auth-msg" + (failed ? " is-err" : "");
+  }
+  function updateActions() {
+    $("ai-dirty").textContent = dirty ? "有未保存的更改，保存后才能试聊或群发" : "";
+    $("ai-try").disabled = $("auto-generate").disabled = dirty || !ai?.hasKey;
+    $("auto-send-now").disabled = dirty || !ai?.enabled || !preview.value.trim();
+    $("ai-clear-key").disabled = !ai?.hasKey;
+    autoOn.disabled = !openChat.checked;
+  }
+  function keyNote() {
+    const saved = ai.hasKey && provider.value === ai.provider;
+    apiKey.placeholder = saved ? "已保存 · 留空不更换" : "填写所选服务商的密钥";
+    $("ai-key-status").textContent = provider.value !== ai.provider && ai.hasKey
+      ? "保存后会移除原服务商的密钥。" : "服务器加密保存，不回显密钥。";
+  }
+  function fillModels(ids, selected = "") {
+    const options = [...new Set(ids)].map(id => new Option(id, id));
+    modelSelect.replaceChildren(...options, new Option("手动填写模型 ID…", ""));
+    if (selected) modelSelect.value = ids.includes(selected) ? selected : "";
+    customModel.value = modelSelect.value ? "" : selected;
+    customModel.hidden = !!modelSelect.value;
+  }
+  function presets(selected) {
+    const p = ai.providers.find(p => p.id === provider.value);
+    const ids = fetchedModels.get(provider.value) || p?.models || [];
+    fillModels(selected ? [selected, ...ids] : ids, selected);
+    modelStatus.textContent = "可获取账号的模型列表，请选择支持文本对话的模型。";
+    keyNote();
+  }
+  const bjTime = ts => ts ? new Date(ts).toLocaleString("zh-CN", {
+    timeZone:"Asia/Shanghai", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hour12:false,
+  }) : "暂无";
+  function showSchedule(s) {
+    $("auto-last").textContent = "上次发送：" + bjTime(s.lastSent) + " · 今日自动尝试 " + s.attempts
+      + " 次 · " + (s.next ? "预计下次：" + bjTime(s.next) : "定时发送已关闭") + (s.error ? " · " + s.error : "");
+  }
+  function showAi({config, status}) {
+    ai = config;
+    provider.replaceChildren(...ai.providers.map(p => new Option(p.name, p.id)));
+    provider.value = ai.provider;
+    if (!provider.value) provider.selectedIndex = 0;
+    apiKey.value = "";
+    presets(ai.provider === provider.value ? ai.model : "");
+    $("ai-persona").value = ai.persona;
+    $("ai-rules").value = ai.rules;
+    openChat.checked = ai.enabled;
+    const a = ai.autoMessage;
+    autoOn.checked = a.enabled;
+    $("auto-prompt").value = a.prompt;
+    $("auto-interval").value = a.intervalMinutes;
+    $("auto-limit").value = a.dailyLimit;
+    $("auto-start").value = a.quietStart;
+    $("auto-end").value = a.quietEnd;
+    $("ai-state").textContent = ai.enabled ? (a.enabled ? "用户对话 · 定时发送中" : "用户对话已开启") : "仅管理员试聊";
+    $("ai-state").classList.toggle("active", ai.enabled);
+    showSchedule(status);
+    dirty = false;
+    $("ai-answer").textContent = "";
+    $("ai-answer").hidden = true;
+    preview.value = "";
+    updateActions();
+  }
+  async function aiTask(label, task, message = aiMsg) {
+    fields.disabled = $("ai-reload").disabled = true;
+    message(label);
+    try { await task(); }
+    catch (err) { message(err.message || "请求失败，请重试", true); }
+    finally {
+      fields.disabled = !ai;
+      $("ai-reload").disabled = false;
+    }
+  }
+  function aiPost(path, data) {
+    return adminApi("/api/chat-" + path, {
+      method: "POST", headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({revision:ai.revision, ...data}),
+    });
+  }
+  function loadAiConfig() {
+    return aiTask("正在读取设置…", async () => {
+      showAi(await adminApi("/api/chat-config"));
+      aiMsg("");
+    });
+  }
+  for (const id of ["auto-start", "auto-end"]) {
+    for (let i = 0; i < 24; i++) $(id).add(new Option(String(i).padStart(2, "0") + ":00", String(i)));
+  }
+  $("ai-reload").onclick = () => {
+    if (!dirty || confirm("放弃未保存的设置，重新载入？")) loadAiConfig();
+  };
+  fields.addEventListener("input", e => {
+    if (e.target === preview || e.target === $("ai-test")) return updateActions();
+    if (e.target === apiKey) fetchedModels.delete(provider.value);
+    dirty = true;
+    if (!openChat.checked) autoOn.checked = false;
+    updateActions();
+    aiMsg("");
+  });
+  provider.onchange = () => {
+    apiKey.value = "";
+    presets("");
+  };
+  modelSelect.onchange = () => {
+    customModel.hidden = !!modelSelect.value;
+    if (!customModel.hidden) customModel.focus();
+  };
+  $("ai-fetch-models").onclick = () => aiTask("正在获取模型…", async () => {
+    const {models} = await aiPost("models", {provider:provider.value, apiKey:apiKey.value.trim()});
+    const selected = modelSelect.value || customModel.value.trim();
+    fetchedModels.set(provider.value, models);
+    fillModels(models, models.includes(selected) ? selected : "");
+    if (modelSelect.value !== selected) dirty = true;
+    updateActions();
+    modelStatus.textContent = "已获取 " + models.length + " 个模型，请选择支持文本对话的模型。";
+  }, text => { modelStatus.textContent = text; });
+
+  $("ai-save").onclick = () => {
+    const enabling = openChat.checked && !ai.enabled;
+    const starting = autoOn.checked && !ai.autoMessage.enabled;
+    if ((enabling || starting) && !confirm("将开放登录用户的对话接口" +
+        (autoOn.checked ? "并定时向所有有权限的用户发送消息" : "") + "，可能产生 API 费用。确定保存？")) return;
+    if (ai.hasKey && provider.value !== ai.provider && !confirm("切换服务商将清除原密钥，确定保存？")) return;
+    aiTask("正在保存…", async () => {
+      showAi(await aiPost("config", {
+        enabled:openChat.checked, provider:provider.value, model:modelSelect.value || customModel.value.trim(),
+        apiKey:apiKey.value.trim(), persona:$("ai-persona").value, rules:$("ai-rules").value,
+        autoMessage:{
+          enabled:autoOn.checked, prompt:$("auto-prompt").value, intervalMinutes:$("auto-interval").valueAsNumber,
+          dailyLimit:$("auto-limit").valueAsNumber, quietStart:Number($("auto-start").value), quietEnd:Number($("auto-end").value),
+        },
+      }));
+      aiMsg("设置已保存。");
+    });
+  };
+  $("ai-clear-key").onclick = () => {
+    if (!confirm("清除已保存的 API Key，关闭对话和自动消息，并放弃未保存的更改？")) return;
+    aiTask("正在清除…", async () => {
+      showAi(await aiPost("config", {clearKey:true}));
+      aiMsg("密钥已清除，对话和自动发送已关闭。");
+    });
+  };
+  $("ai-try").onclick = () => aiTask("正在试聊…", async () => {
+    $("ai-answer").hidden = true;
+    const result = await aiPost("preview", {text:$("ai-test").value});
+    $("ai-answer").textContent = result.text;
+    $("ai-answer").hidden = false;
+    aiMsg("");
+  });
+  $("ai-test").onkeydown = e => {
+    if (e.key === "Enter" && !e.isComposing) $("ai-try").click();
+  };
+  $("auto-generate").onclick = () => aiTask("正在生成预览…", async () => {
+    preview.value = (await aiPost("preview", {greeting:true})).text;
+    updateActions();
+    aiMsg("预览已生成，尚未群发。");
+  });
+  $("auto-send-now").onclick = () => {
+    if (!confirm("立即发送给所有有对话权限的用户？\n\n" + preview.value.trim())) return;
+    aiTask("正在群发…", async () => {
+      const result = await aiPost("broadcast", {text:preview.value.trim(), confirm:true});
+      preview.value = "";
+      updateActions();
+      showSchedule(result.status);
+      aiMsg("已发送到站内对话。");
+    });
+  };
+
+  /* 诊断 */
   async function loadDiag() {
     const d = await adminApi("/api/auth-admin?diag=1");
     const g = d.diag || {};
@@ -563,12 +744,14 @@
     loadPosts(false).catch(err => { $("post-count").textContent = err.message; });
     loadExams().catch(err => { $("exam-count").textContent = err.message; });
     loadDiag().catch(() => {});
+    loadAiConfig().catch(() => {});
   }
 
   showLogin();
   window.addEventListener("pagehide", () => {
     credential = "";
     $("admin-token").value = "";
+    apiKey.value = "";
     showLogin();
   });
   window.addEventListener("pageshow", e => { if (e.persisted) location.reload(); });

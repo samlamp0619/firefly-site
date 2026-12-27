@@ -1,0 +1,185 @@
+// 测试只在一次性站点副本中运行。随机测试凭据、内存库、模拟服务商，绝不访问真实 API。
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash, randomUUID } from "node:crypto";
+import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { register } from "node:module";
+
+test("direct chat", async t => {
+  const dir = await mkdtemp(join(tmpdir(), "samlamp-chat-"));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const root = pathToFileURL(dir + "/");
+  const admin = randomUUID(), key = randomUUID(), uid = randomUUID();
+  const routes = ["config", "models", "send", "clear", "broadcast", "preview"];
+  const files = ["server/store.js", "server/resolve-hook.mjs", "server/chat-ai.mjs", "server/chat-schedule.mjs", "server/review.mjs",
+    "edge-functions/admin-token.js", "edge-functions/chat-http.js", "edge-functions/api/auth-admin.js",
+    ...routes.map(id => "edge-functions/api/chat-" + id + ".js")];
+  await mkdir(join(dir, "edge-functions/api"), {recursive:true});
+  await mkdir(join(dir, "server"));
+  await writeFile(join(dir, "package.json"), '{"type":"module"}');
+  for (const file of files) {
+    let src = await readFile(new URL("../" + file, import.meta.url), "utf8");
+    if (file.endsWith("/auth-admin.js")) src = src.replace(/const TOKEN_SHA256 = "[0-9a-f]+";/,
+      'const TOKEN_SHA256 = "' + createHash("sha256").update(admin).digest("hex") + '";');
+    await writeFile(join(dir, file), src);
+  }
+  await writeFile(join(dir, "edge-functions/api/auth-me.js"),
+    'export async function onRequestGet({request}) { return Response.json({ loggedIn:request.headers.has("x-test-user"),uid:"' + uid + '" }); }');
+  process.env.SAMLAMP_DB = ":memory:";
+  delete process.env.SAMLAMP_DEEPSEEK_KEY;
+  delete process.env.SAMLAMP_CHAT_BASE;
+  register(new URL("server/resolve-hook.mjs", root));
+  const {db} = await import(new URL("server/store.js", root));
+  const {read, write, day, loadConfig} = await import(new URL("server/chat-ai.mjs", root));
+  const {tick, scheduleStatus, broadcasts} = await import(new URL("server/chat-schedule.mjs", root));
+  const api = {};
+  for (const id of routes) api[id] = await import(new URL("edge-functions/api/chat-" + id + ".js", root));
+  const calls = [];
+  let beforeReply, fail;
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    calls.push({url, options, body: options.body && JSON.parse(options.body)});
+    if (beforeReply) await beforeReply();
+    if (fail) return new Response("provider error with " + key, {status:401});
+    if (url.endsWith("/models")) return Response.json({data:[{id:"model-b"}, {id:"model-a"}, {id:"model-a"}, {id:null}]});
+    return Response.json({choices:[{message:{content:"你好！"}}]});
+  });
+  async function call(route, body, status = 200, as = "admin") {
+    const headers = {"Content-Type":"application/json"};
+    if (as === "admin") headers.Authorization = "Bearer " + admin;
+    if (as === "user") headers["x-test-user"] = "1";
+    const url = "https://example.test/api/chat-" + route + (as === "query" ? "?token=" + admin : "");
+    const request = new Request(url, {headers, method:body ? "POST" : "GET", body: JSON.stringify(body)});
+    const response = await api[route][body ? "onRequestPost" : "onRequestGet"]({request});
+    const data = await response.json();
+    assert.equal(response.status, status, route + " " + data.error);
+    assert.equal(data.ok, status === 200);
+    assert.ok(!JSON.stringify(data).includes(key));
+    return data;
+  }
+  const user = (route, body, status) => call(route, body, status, "user");
+  const account = "users/" + uid + ".json", ctx = "ctx/" + uid + ".json";
+  const quota = "quota/" + uid + "-" + day(Date.now()) + ".json";
+  let config;
+  async function save(changes) {
+    config = (await call("config", {...config, ...changes})).config;
+  }
+  await t.test("admin header required, public and auto off by default", async () => {
+    await call("config", undefined, 401, "query");
+    for (const route of ["config", "models", "preview", "broadcast"]) await user(route, {}, 401);
+    config = (await call("config")).config;
+    assert.equal(config.enabled, false);
+    assert.equal(config.autoMessage.enabled, false);
+    await user("send", {text:"hi"}, 403);
+    await user("broadcast", undefined, 403);
+    await tick();
+    assert.equal(calls.length, 0);
+  });
+  await t.test("encrypted key, provider binding, allowlisted URLs, model list and safe diagnostics", async () => {
+    await save({apiKey:key, persona:"温柔", rules:"不编造", model:"model-a"});
+    assert.equal(config.hasKey, true);
+    assert.ok(!JSON.stringify(read("settings", "direct-chat-v1.json")).includes(key));
+    assert.ok(!("sealed" in config));
+    await call("config", {...config, revision:0}, 409);
+    await call("models", {...config, provider:"openai"}, 400);
+    await call("config", {...config, provider:"custom"}, 400);
+    await call("models", {...config, baseUrl:"https://example.test"}, 400);
+    await call("config", {...config, autoMessage:{...config.autoMessage, intervalMinutes:1}}, 400);
+    assert.equal(calls.length, 0);
+    assert.deepEqual((await call("models", config)).models, ["model-a","model-b"]);
+    assert.equal(calls[0].url, "https://api.deepseek.com/models");
+    assert.equal(calls[0].options.redirect, "error");
+    assert.equal(calls[0].options.headers.Authorization, "Bearer " + key);
+    fail = true;
+    await call("preview", {...config,text:"hi"}, 502);
+    fail = false;
+    const res = await call("preview", {...config,text:"hi"});
+    assert.equal(res.text, "你好！");
+    const {messages, model} = calls.at(-1).body;
+    assert.equal(model, "model-a");
+    assert.match(messages[0].content, /^温柔\n不编造\n/);
+    assert.equal(messages[1].role, "user");
+    await call("broadcast", {...config, text:"hi", confirm:true}, 403);
+    await call("preview", {...config, greeting:true});
+    assert.equal(broadcasts(0).length, 0);
+  });
+  await t.test("user checks, direct text response, private history, no queue or duplicate charges", async () => {
+    await save({enabled:true});
+    await call("send", {text:"hi"}, 401, "anon");
+    await user("send", {text:"hi"}, 401);
+    write("users", account, {regId:uid, chatPaused:true});
+    await user("send", {text:"hi"}, 403);
+    write("users", account, {regId:uid});
+    await user("send", {text:"hi", files:[{}]}, 400);
+    const r = await user("send", {text:"私聊内容"});
+    assert.equal(r.remaining, 14);
+    assert.equal(r.text, "你好！");
+    assert.equal(db.prepare("SELECT count(*) n FROM blobs WHERE store='chat' AND key LIKE 'queue/%'").get().n, 0);
+    beforeReply = () => user("send", {text:"并发"}, 409);
+    await user("send", {text:"下一句"});
+    assert.equal(calls.at(-1).body.messages[1].content, "私聊内容");
+    beforeReply = () => user("clear", {});
+    await user("send", {text:"清除中"}, 409);
+    beforeReply = null;
+    assert.equal(read("chat", ctx).round, 2);
+    assert.equal(read("chat", ctx).messages.length, 0);
+    fail = true;
+    await user("send", {text:"错误"}, 502);
+    fail = false;
+    assert.equal(read("chat", quota).count, 2);
+    write("chat", quota, {count:15});
+    await user("send", {text:"hi"}, 429);
+    write("users", account, {regId:uid, verified:true});
+    assert.equal((await user("send", {text:"私聊内容"})).remaining, 284);
+  });
+  await t.test("manual messages require confirmation; reading never triggers model", async () => {
+    const count = calls.length;
+    await call("broadcast", {...config, text:"手动"}, 403);
+    await call("broadcast", {...config, text:"手动", confirm:true});
+    await call("broadcast", {...config, text:"手动", confirm:true}, 429);
+    assert.equal((await user("broadcast")).items.length, 1);
+    assert.equal(calls.length, count);
+  });
+  await t.test("Beijing quiet hours, daily cap, restart-safe dedup, no private messages, stop while in flight", async () => {
+    const a = {...config.autoMessage, enabled:true, intervalMinutes:10, dailyLimit:2};
+    await save({autoMessage:a});
+    const at = Date.parse("2099-01-01T23:10:00+08:00");
+    const morning = Date.parse("2099-01-02T08:00:00+08:00");
+    const count = calls.length;
+    await tick(() => at);
+    assert.equal(scheduleStatus(loadConfig(), at).next, morning);
+    assert.equal(calls.length, count);
+    await Promise.all([tick(() => morning), tick(() => morning)]);
+    await tick(() => morning);
+    assert.equal(calls.length, count+1);
+    assert.equal(calls.at(-1).body.messages.length, 2);
+    assert.ok(!JSON.stringify(calls.at(-1).body).includes("私聊内容"));
+    assert.equal(broadcasts(at).length, 1);
+    fail = true;
+    await tick(() => morning + 600000);
+    await tick(() => morning + 1200000);
+    fail = false;
+    assert.equal(calls.length, count+2);
+    const status = scheduleStatus(loadConfig(), morning + 1200000);
+    assert.match(status.error, /401/);
+    assert.equal(status.next, morning + 86400000);
+    beforeReply = () => save({enabled:false, autoMessage:{...a,enabled:false}});
+    await tick(() => morning + 86400000);
+    beforeReply = null;
+    assert.equal(broadcasts(at).length, 1);
+  });
+  await t.test("provider switches do not reuse credentials; explicit removal disables automation", async () => {
+    await save({provider:"openai", model:"model-b"});
+    assert.equal(config.hasKey, false);
+    await call("models", config, 400);
+    await save({apiKey:randomUUID(), enabled:true, autoMessage:{...config.autoMessage,enabled:true}});
+    await call("preview", {...config, text:"hi"});
+    assert.equal(calls.at(-1).url, "https://api.openai.com/v1/chat/completions");
+    assert.ok(calls.at(-1).body.max_completion_tokens);
+    await save({clearKey:true});
+    assert.equal(config.enabled || config.autoMessage.enabled || config.hasKey, false);
+  });
+  db.close();
+});

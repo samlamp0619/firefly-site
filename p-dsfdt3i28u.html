@@ -27,6 +27,7 @@
 
   <link rel="stylesheet" href="assets/fonts/fonts.css" />
   <link rel="stylesheet" href="styles.css" />
+  <link rel="stylesheet" href="admin-ai.css" />
   <style>
     .admin-page [hidden] { display: none !important; }
     #admin-login { width: min(100%, 480px); margin: 6vh auto; }
@@ -74,6 +75,7 @@
       <section class="settings-card glass">
         <div class="settings-head">
           <h2>概览</h2>
+          <a class="ai-jump" href="#ai-chat">AI 对话 ↓</a>
           <span class="settings-sub" id="admin-updated">—</span>
         </div>
         <div class="admin-stats" id="admin-stats">
@@ -174,6 +176,97 @@
           </table>
         </div>
         <p class="admin-empty" id="exam-empty" hidden>还没有考核记录</p>
+      </section>
+
+      <!-- AI 对话 -->
+      <section class="settings-card glass" id="ai-chat">
+        <div class="settings-head">
+          <h2>AI 对话</h2>
+          <span id="ai-state">正在读取…</span>
+          <button type="button" class="btn btn-ghost admin-mini" id="ai-reload">重新载入</button>
+        </div>
+        <fieldset id="ai-fields" disabled>
+          <div class="ai-grid ai-connection">
+            <label class="ai-field">API 服务商
+              <select id="ai-provider"></select>
+            </label>
+            <label class="ai-field">API Key
+              <input type="password" id="ai-key" autocomplete="off" spellcheck="false" maxlength="1024" />
+              <small id="ai-key-status"></small>
+            </label>
+            <div class="ai-field">
+              <label for="ai-model">对话模型</label>
+              <div class="ai-inline">
+                <select id="ai-model"></select>
+                <button type="button" class="btn btn-ghost admin-mini" id="ai-fetch-models">获取模型</button>
+              </div>
+              <input type="text" id="ai-model-custom" aria-label="模型 ID" placeholder="输入模型 ID" spellcheck="false" maxlength="160" hidden />
+              <small id="ai-model-status" role="status"></small>
+            </div>
+          </div>
+          <div class="ai-grid ai-columns ai-part">
+            <label class="ai-field">人格提示词
+              <textarea id="ai-persona" rows="4" maxlength="4000"></textarea>
+            </label>
+            <label class="ai-field">对话限制
+              <textarea id="ai-rules" rows="4" maxlength="2000" placeholder="例如：不提供个人联系方式。"></textarea>
+            </label>
+          </div>
+          <div class="ai-part ai-stack">
+            <div class="ai-actions">
+              <label class="ai-toggle"><input type="checkbox" id="ai-enabled" />开放登录用户对话</label>
+              <span class="ai-hint">仅开启接口，不添加网站入口。关闭时仍可在下方试聊。</span>
+            </div>
+            <div class="ai-grid ai-columns ai-box">
+              <div class="ai-stack">
+                <div class="ai-actions">
+                  <h3>自动消息</h3>
+                  <label class="ai-toggle"><input type="checkbox" id="auto-enabled" />定时发送</label>
+                </div>
+                <div class="ai-grid">
+                  <label class="ai-field">间隔（分钟）<input type="number" id="auto-interval" min="10" max="10080" /></label>
+                  <label class="ai-field">每日最多（次）<input type="number" id="auto-limit" min="1" max="24" /></label>
+                  <label class="ai-field">免打扰开始<select id="auto-start"></select></label>
+                  <label class="ai-field">免打扰结束<select id="auto-end"></select></label>
+                </div>
+                <p class="ai-hint">按北京时间，起止相同则全天可发。首次发送从保存后计时，失败也占当日次数。</p>
+              </div>
+              <div class="ai-stack">
+                <label class="ai-field">自动消息提示词
+                  <textarea id="auto-prompt" rows="4" maxlength="1500"></textarea>
+                </label>
+                <p class="ai-hint">面向所有有对话权限的登录用户，在对话页显示同一条消息，保留最近 20 条。不使用私人聊天记录。</p>
+                <p class="ai-hint" id="auto-last"></p>
+              </div>
+            </div>
+          </div>
+          <div class="ai-actions ai-save-row">
+            <button type="button" class="btn btn-primary admin-mini" id="ai-save">保存全部设置</button>
+            <button type="button" class="btn btn-ghost admin-mini" id="ai-clear-key">清除密钥</button>
+            <span class="ai-hint" id="ai-dirty"></span>
+          </div>
+          <div class="ai-grid ai-columns ai-part">
+            <div class="ai-stack">
+              <h3>管理员试聊</h3>
+              <p class="ai-hint">使用已保存的人格和模型，单轮测试，不写入用户对话。试聊和生成预览均会调用服务商 API。</p>
+              <div class="ai-inline">
+                <input type="text" id="ai-test" placeholder="输入一句话试试…" aria-label="试聊内容" maxlength="500" />
+                <button type="button" class="btn btn-ghost admin-mini" id="ai-try">试聊</button>
+              </div>
+              <output id="ai-answer" class="ai-box" hidden></output>
+            </div>
+            <div class="ai-stack">
+              <h3>广播预览</h3>
+              <textarea id="auto-preview" aria-label="广播正文" placeholder="可直接写入正文，或先生成再修改。预览不会发送。" rows="3" maxlength="500"></textarea>
+              <div class="ai-actions">
+                <button type="button" class="btn btn-ghost admin-mini" id="auto-generate">生成预览</button>
+                <button type="button" class="btn btn-ghost admin-mini" id="auto-send-now" disabled>确认群发</button>
+              </div>
+              <p class="ai-hint">手动群发需开放用户对话，不受自动发送间隔和免打扰限制。</p>
+            </div>
+          </div>
+        </fieldset>
+        <p class="auth-msg" id="ai-msg" role="status"></p>
       </section>
 
       <!-- 诊断 -->

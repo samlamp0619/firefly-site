@@ -22,6 +22,7 @@ import { readdir } from "node:fs/promises";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join } from "node:path";
 import { register } from "node:module";
+import { startSchedule } from "./chat-schedule.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const API_DIR = join(HERE, "..", "edge-functions", "api");
@@ -203,6 +204,7 @@ async function handle(req, res) {
 register("./resolve-hook.mjs", import.meta.url);
 
 await loadRoutes();
+startSchedule();
 
 createServer((req, res) => {
   handle(req, res).catch(e => {
