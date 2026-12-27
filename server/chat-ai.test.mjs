@@ -1,5 +1,8 @@
 // 测试只在一次性站点副本中运行。随机测试凭据、内存库、模拟服务商，绝不访问真实 API。
 import test from "node:test";
+import https from "node:https";
+import dns from "node:dns";
+import { PassThrough } from "node:stream";
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdtemp, rm, readFile, writeFile, mkdir } from "node:fs/promises";
@@ -14,7 +17,7 @@ test("direct chat", async t => {
   const root = pathToFileURL(dir + "/");
   const admin = randomUUID(), key = randomUUID(), uid = randomUUID();
   const routes = ["config", "models", "send", "clear", "broadcast", "preview"];
-  const files = ["server/store.js", "server/resolve-hook.mjs", "server/chat-ai.mjs", "server/chat-schedule.mjs", "server/review.mjs",
+  const files = ["server/store.js", "server/resolve-hook.mjs", "server/chat-ai.mjs", "server/chat-custom.mjs", "server/chat-schedule.mjs", "server/review.mjs",
     "edge-functions/admin-token.js", "edge-functions/chat-http.js", "edge-functions/api/auth-admin.js",
     ...routes.map(id => "edge-functions/api/chat-" + id + ".js")];
   await mkdir(join(dir, "edge-functions/api"), {recursive:true});
@@ -180,6 +183,67 @@ test("direct chat", async t => {
     assert.ok(calls.at(-1).body.max_completion_tokens);
     await save({clearKey:true});
     assert.equal(config.enabled || config.autoMessage.enabled || config.hasKey, false);
+  });
+  await t.test("custom HTTPS base, saved models and completions, key isolation between API paths", async t => {
+    const base = "https://custom.example.test/openai/v1";
+    const custom = { provider:"custom", baseUrl:base, model:"example/chat:free", revision:config.revision };
+    const requests = [];
+    let responseStatus = 200;
+    t.mock.method(https, "request", (url, options, respond) => {
+      const req = new PassThrough();
+      requests.push({url, options, req});
+      const res = new PassThrough();
+      res.statusCode = responseStatus;
+      respond(res);
+      res.end(JSON.stringify(url.endsWith("/models") ? {data:[{id:custom.model}]} :
+        {choices:[{message:{content:"自定义回复"}}]}));
+      return req;
+    });
+    for (const baseUrl of ["", "http://example.test", base+"?key=x", base+"#fragment", "https://localhost", "https://user@example.test"]) {
+      await call("models", {...custom, baseUrl, apiKey:key}, 400);
+      await call("config", {...config, ...custom, baseUrl, apiKey:key}, 400);
+    }
+    assert.equal(requests.length, 0);
+    assert.ok(config.providers.some(p => p.id === "custom"));
+    assert.deepEqual((await call("models", {...custom, apiKey:key})).models, [custom.model]);
+    await save({...custom, baseUrl:base+"/chat/completions/", apiKey:key});
+    assert.equal(config.baseUrl, base);
+    assert.equal(config.hasKey, true);
+    await save({baseUrl:base + "/"});
+    await call("models", config);
+    assert.equal(requests.at(-1).url, base+"/models");
+    assert.equal(requests.at(-1).options.headers.Authorization, "Bearer "+key);
+    assert.equal((await call("preview", {...config, text:"你好"})).text, "自定义回复");
+    const {url, req, options} = requests.at(-1);
+    assert.equal(url, base+"/chat/completions");
+    assert.equal(options.method, "POST");
+    assert.equal(JSON.parse(req.read()).model, custom.model);
+    assert.equal(options.rejectUnauthorized, true);
+    assert.equal(options.agent, false);
+    const addresses = [{address:"1.1.1.1", family:4}];
+    t.mock.method(dns, "lookup", (host, opts, cb) => cb(null, addresses));
+    const lookup = () => new Promise((resolve, reject) => options.lookup("custom.example.test", {},
+      (err, address) => err ? reject(err) : resolve(address)));
+    assert.equal(await lookup(), addresses[0].address);
+    addresses.push({address:"192.0.2.1", family:4});
+    await assert.rejects(lookup());
+    for (const baseUrl of [base+"/other", "https://other.example.test/v1"]) {
+      await call("models", {...config, baseUrl}, 400);
+      await call("config", {...config, baseUrl}, 400);
+    }
+    assert.equal(requests.length, 3);
+    responseStatus = 302;
+    await call("models", config, 502);
+    assert.equal(requests.length, 4);
+    responseStatus = 200;
+    const nextKey = randomUUID();
+    await save({baseUrl:base+"/other", apiKey:nextKey});
+    await call("models", config);
+    assert.equal(requests.at(-1).options.headers.Authorization, "Bearer "+nextKey);
+    assert.equal(requests.at(-1).url, base+"/other/models");
+    await save({provider:"deepseek", baseUrl:undefined, model:"deepseek-flash"});
+    assert.equal(config.hasKey, false);
+    assert.ok(!("baseUrl" in config));
   });
   db.close();
 });

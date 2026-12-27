@@ -4,6 +4,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { db } from "./store.js";
+import { customBase, customRequest } from "./chat-custom.mjs";
 
 export class ChatError extends Error {
   constructor(message, status = 400) { super(message); this.status = status; }
@@ -13,15 +14,8 @@ const providers = {
   deepseek: { name: "DeepSeek", base: "https://api.deepseek.com", models: ["deepseek-flash", "deepseek-v4-pro"] },
   qwen: { name: "阿里云百炼 · 北京", base: "https://dashscope.aliyuncs.com/compatible-mode/v1", models: ["qwen-plus", "qwen-flash", "qwen-max"] },
   openai: { name: "OpenAI", base: "https://api.openai.com/v1", models: ["gpt-4.1-mini", "gpt-4.1", "gpt-5-mini"] },
+  custom: { name: "自定义（OpenAI 兼容）", models: [] },
 };
-// 自建兼容接口只能由运维指定，不能让浏览器自由指定密钥的接收地址。
-if (process.env.SAMLAMP_CHAT_BASE) {
-  try {
-    const u = new URL(process.env.SAMLAMP_CHAT_BASE);
-    if (u.protocol !== "https:" || u.username || u.password || u.search || u.hash) throw new Error();
-    providers.custom = { name: "自定义 · " + u.host, base: u.href.replace(/\/+$/, ""), models: [] };
-  } catch { console.error("[AI] 已忽略无效的 SAMLAMP_CHAT_BASE"); }
-}
 
 const DEFAULTS = {
   revision: 0, enabled: false, provider: "deepseek", model: providers.deepseek.models[0],
@@ -48,7 +42,13 @@ export function atomic(fn) {
   try { const result = fn(); db.exec("COMMIT"); return result; }
   catch (err) { db.exec("ROLLBACK"); throw err; }
 }
-export const loadConfig = () => read("settings", CONFIG) ?? structuredClone(DEFAULTS);
+export function loadConfig() {
+  const cfg = read("settings", CONFIG) ?? structuredClone(DEFAULTS);
+  // 兼容早期由服务器环境变量指定的自定义接口。
+  if (cfg.provider === "custom" && cfg.baseUrl === undefined)
+    cfg.baseUrl = customBase(process.env.SAMLAMP_CHAT_BASE) || "";
+  return cfg;
+}
 export const beijing = ts => new Date(ts + 8 * 3600000).toISOString();
 export const day = ts => beijing(ts).slice(0, 10);
 
@@ -73,13 +73,22 @@ function seal(value, base) {
   cipher.setAAD(Buffer.from(base));
   return Buffer.concat([iv, cipher.update(value, "utf8"), cipher.final(), cipher.getAuthTag()]).toString("base64");
 }
-function providerOf(id) {
-  if (typeof id !== "string" || !Object.hasOwn(providers, id)) throw new ChatError("请选择可用的服务商");
-  return providers[id];
+function endpoint({provider, baseUrl}) {
+  if (typeof provider !== "string" || !Object.hasOwn(providers, provider)) throw new ChatError("请选择可用的服务商");
+  if (provider !== "custom") {
+    if (baseUrl !== undefined) throw new ChatError("预设服务商不允许指定服务地址");
+    return providers[provider].base;
+  }
+  const base = customBase(baseUrl);
+  if (!base) throw new ChatError("请填写公网 HTTPS 域名和 API 路径，不要包含密钥、查询参数或片段");
+  return base;
+}
+function sameEndpoint(cfg, provider, base) {
+  return cfg.provider === provider && (provider !== "custom" || cfg.baseUrl === base);
 }
 function savedKey(cfg) {
   if (!cfg.sealed) throw new ChatError("请填写此服务商的 API Key");
-  const base = providerOf(cfg.provider).base;
+  const base = endpoint(cfg);
   try {
     const buf = Buffer.from(cfg.sealed, "base64");
     const cipher = createDecipheriv("aes-256-gcm", masterKey(false), buf.subarray(0, 12));
@@ -91,6 +100,7 @@ function savedKey(cfg) {
 export function adminConfig(cfg) {
   const { revision, enabled, provider, model, persona, rules, autoMessage } = cfg;
   return { revision, enabled, provider, model, persona, rules, autoMessage, hasKey: !!cfg.sealed,
+    ...(provider === "custom" ? {baseUrl:cfg.baseUrl} : {}),
     providers: Object.entries(providers).map(([id, { name, models }]) => ({ id, name, models })) };
 }
 export function field(value, max, name, required = true) {
@@ -119,13 +129,18 @@ export function saveConfig(body) {
       delete cfg.sealed;
       cfg.enabled = cfg.autoMessage.enabled = false;
     } else {
-      const provider = providerOf(body.provider);
-      if (body.baseUrl !== undefined) throw new ChatError("不允许指定服务地址");
+      const base = endpoint(body);
       if (!validModel(body.model)) throw new ChatError("请填写有效的模型 ID");
       const a = body.autoMessage;
       if (typeof body.enabled !== "boolean" || typeof a?.enabled !== "boolean") throw new ChatError("请检查功能开关");
-      if (body.provider !== cfg.provider) delete cfg.sealed;
-      if (body.apiKey) cfg.sealed = seal(checkKey(body.apiKey), provider.base);
+      if (!sameEndpoint(cfg, body.provider, base)) {
+        if (body.provider === "custom" && cfg.sealed && !body.apiKey)
+          throw new ChatError("自定义地址已变更，请重新填写 API Key");
+        delete cfg.sealed;
+      }
+      if (body.provider === "custom") cfg.baseUrl = base;
+      else delete cfg.baseUrl;
+      if (body.apiKey) cfg.sealed = seal(checkKey(body.apiKey), base);
       if (body.enabled && !cfg.sealed) throw new ChatError("开放对话前，请填写对应服务商的 API Key");
       if (a.enabled && !body.enabled) throw new ChatError("自动发送需要先开启登录用户对话");
       Object.assign(cfg, {
@@ -143,7 +158,7 @@ export function saveConfig(body) {
     cfg.revision++;
     cfg.savedAt = Date.now();
     // 更换模型、密钥或规则后，不再把上一个配置下的私人对话发到新服务。
-    if (!cfg.contextId || ["provider", "sealed", "model", "persona", "rules"].some(k => cfg[k] !== before[k])) {
+    if (!cfg.contextId || ["provider", "baseUrl", "sealed", "model", "persona", "rules"].some(k => cfg[k] !== before[k])) {
       cfg.contextId = randomUUID();
     }
     write("settings", CONFIG, cfg);
@@ -151,12 +166,13 @@ export function saveConfig(body) {
   });
 }
 
-async function requestApi(provider, key, path, body) {
-  const url = providerOf(provider).base + path;
+async function requestApi(connection, key, path, body) {
+  const url = endpoint(connection) + path;
+  const send = connection.provider === "custom" ? customRequest : fetch;
   const headers = { Authorization: "Bearer " + key };
   if (body) headers["Content-Type"] = "application/json";
   try {
-    const res = await fetch(url, {
+    const res = await send(url, {
       method: body ? "POST" : "GET", headers, body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(body ? 35000 : 12000), redirect: "error",
     });
@@ -168,18 +184,17 @@ async function requestApi(provider, key, path, body) {
     return await res.json();
   } catch (err) {
     if (err instanceof ChatError) throw err;
-    throw new ChatError(err.name === "TimeoutError" ? "模型请求超时" : "服务商连接失败或返回格式不正确", 502);
+    throw new ChatError(["TimeoutError", "AbortError"].includes(err.name) ? "模型请求超时" : "服务商连接失败或返回格式不正确", 502);
   }
 }
 
 export async function listModels(body) {
-  providerOf(body.provider);
-  if (body.baseUrl !== undefined) throw new ChatError("不允许指定服务地址");
+  const base = endpoint(body);
   const cfg = loadConfig();
   checkRevision(cfg, body);
-  if (!body.apiKey && cfg.provider !== body.provider) throw new ChatError("切换服务商后需重新填写 API Key");
+  if (!body.apiKey && !sameEndpoint(cfg, body.provider, base)) throw new ChatError("切换服务商或地址后需重新填写 API Key");
   const key = body.apiKey ? checkKey(body.apiKey) : savedKey(cfg);
-  const data = await requestApi(body.provider, key, "/models");
+  const data = await requestApi(body, key, "/models");
   const ids = Array.isArray(data?.data) ? data.data.map(m => m?.id).filter(id => validModel(id) && !id.includes(key)) : [];
   if (!ids.length) throw new ChatError("未取得模型列表，可选择预设或手填模型 ID", 502);
   return [...new Set(ids)].sort().slice(0, 1000);
@@ -197,7 +212,7 @@ export async function complete(cfg, input, history = [], broadcast = false) {
   const options = cfg.provider === "openai" ? { max_completion_tokens: 1024, store: false } : { max_tokens: 512 };
   if (cfg.provider === "deepseek") options.thinking = { type: "disabled" };
   if (cfg.provider === "qwen") options.enable_thinking = false;
-  const data = await requestApi(cfg.provider, key, "/chat/completions", { model: cfg.model, messages, stream: false, ...options });
+  const data = await requestApi(cfg, key, "/chat/completions", { model: cfg.model, messages, stream: false, ...options });
   const msg = data?.choices?.[0]?.message?.content;
   if (typeof msg !== "string" || !msg.trim() || msg.includes(key)) throw new ChatError("模型没有返回可用文本，请检查模型选择", 502);
   return msg.trim().slice(0, broadcast ? 500 : 1600);

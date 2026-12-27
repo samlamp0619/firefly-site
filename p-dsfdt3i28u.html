@@ -190,6 +190,11 @@
             <label class="ai-field">API 服务商
               <select id="ai-provider"></select>
             </label>
+            <label class="ai-field" id="ai-base-field" hidden>接口地址（Base URL）
+              <input type="url" id="ai-base" placeholder="https://api.example.com/v1" maxlength="512"
+                autocomplete="off" spellcheck="false" autocapitalize="none" />
+              <small>填写可信的公网 HTTPS 服务地址，包含版本路径（如 /v1）。密钥和对话内容会发送到该服务。</small>
+            </label>
             <label class="ai-field">API Key
               <input type="password" id="ai-key" autocomplete="off" spellcheck="false" maxlength="1024" />
               <small id="ai-key-status"></small>

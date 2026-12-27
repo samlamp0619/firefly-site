@@ -526,6 +526,7 @@
   const modelSelect = $("ai-model");
   const customModel = $("ai-model-custom");
   const provider = $("ai-provider");
+  const baseUrl = $("ai-base");
   const apiKey = $("ai-key");
   const modelStatus = $("ai-model-status");
   const autoOn = $("auto-enabled");
@@ -544,11 +545,24 @@
     $("ai-clear-key").disabled = !ai?.hasKey;
     autoOn.disabled = !openChat.checked;
   }
+  function baseValue() {
+    return baseUrl.value.trim().replace(/\/+$/, "").replace(/\/(?:chat\/completions|models)$/i, "");
+  }
+  function connection() {
+    return { provider:provider.value, apiKey:apiKey.value.trim(),
+      ...(provider.value === "custom" ? {baseUrl:baseValue()} : {}) };
+  }
+  function sameConnection() {
+    return provider.value === ai.provider && (provider.value !== "custom" || baseValue() === ai.baseUrl);
+  }
+  function modelCacheKey() {
+    return provider.value === "custom" ? "custom:" + baseValue() : provider.value;
+  }
   function keyNote() {
-    const saved = ai.hasKey && provider.value === ai.provider;
+    const saved = ai.hasKey && sameConnection();
     apiKey.placeholder = saved ? "已保存 · 留空不更换" : "填写所选服务商的密钥";
-    $("ai-key-status").textContent = provider.value !== ai.provider && ai.hasKey
-      ? "保存后会移除原服务商的密钥。" : "服务器加密保存，不回显密钥。";
+    $("ai-key-status").textContent = !saved && ai.hasKey
+      ? "更换服务商或地址后请重新填入密钥。" : "服务器加密保存，不回显密钥。";
   }
   function fillModels(ids, selected = "") {
     const options = [...new Set(ids)].map(id => new Option(id, id));
@@ -559,9 +573,12 @@
   }
   function presets(selected) {
     const p = ai.providers.find(p => p.id === provider.value);
-    const ids = fetchedModels.get(provider.value) || p?.models || [];
+    $("ai-base-field").hidden = provider.value !== "custom";
+    const ids = fetchedModels.get(modelCacheKey()) || p?.models || [];
     fillModels(selected ? [selected, ...ids] : ids, selected);
-    modelStatus.textContent = "可获取账号的模型列表，请选择支持文本对话的模型。";
+    modelStatus.textContent = provider.value === "custom"
+      ? "自动拼接 /models 和 /chat/completions。服务商不提供列表时可手填模型 ID。"
+      : "可获取账号的模型列表，请选择支持文本对话的模型。";
     keyNote();
   }
   const bjTime = ts => ts ? new Date(ts).toLocaleString("zh-CN", {
@@ -577,6 +594,7 @@
     provider.value = ai.provider;
     if (!provider.value) provider.selectedIndex = 0;
     apiKey.value = "";
+    baseUrl.value = ai.baseUrl || "";
     presets(ai.provider === provider.value ? ai.model : "");
     $("ai-persona").value = ai.persona;
     $("ai-rules").value = ai.rules;
@@ -627,7 +645,7 @@
   };
   fields.addEventListener("input", e => {
     if (e.target === preview || e.target === $("ai-test")) return updateActions();
-    if (e.target === apiKey) fetchedModels.delete(provider.value);
+    if (e.target === apiKey) fetchedModels.delete(modelCacheKey());
     dirty = true;
     if (!openChat.checked) autoOn.checked = false;
     updateActions();
@@ -635,16 +653,22 @@
   });
   provider.onchange = () => {
     apiKey.value = "";
-    presets("");
+    baseUrl.value = provider.value === "custom" ? ai.baseUrl || "" : "";
+    presets(sameConnection() ? ai.model : "");
   };
+  baseUrl.oninput = () => {
+    apiKey.value = "";
+    presets(sameConnection() ? ai.model : "");
+  };
+  baseUrl.onchange = () => { baseUrl.value = baseValue(); };
   modelSelect.onchange = () => {
     customModel.hidden = !!modelSelect.value;
     if (!customModel.hidden) customModel.focus();
   };
   $("ai-fetch-models").onclick = () => aiTask("正在获取模型…", async () => {
-    const {models} = await aiPost("models", {provider:provider.value, apiKey:apiKey.value.trim()});
+    const {models} = await aiPost("models", connection());
     const selected = modelSelect.value || customModel.value.trim();
-    fetchedModels.set(provider.value, models);
+    fetchedModels.set(modelCacheKey(), models);
     fillModels(models, models.includes(selected) ? selected : "");
     if (modelSelect.value !== selected) dirty = true;
     updateActions();
@@ -656,11 +680,11 @@
     const starting = autoOn.checked && !ai.autoMessage.enabled;
     if ((enabling || starting) && !confirm("将开放登录用户的对话接口" +
         (autoOn.checked ? "并定时向所有有权限的用户发送消息" : "") + "，可能产生 API 费用。确定保存？")) return;
-    if (ai.hasKey && provider.value !== ai.provider && !confirm("切换服务商将清除原密钥，确定保存？")) return;
+    if (ai.hasKey && !sameConnection() && !confirm("更换服务商或地址将清除原密钥，确定保存？")) return;
     aiTask("正在保存…", async () => {
       showAi(await aiPost("config", {
-        enabled:openChat.checked, provider:provider.value, model:modelSelect.value || customModel.value.trim(),
-        apiKey:apiKey.value.trim(), persona:$("ai-persona").value, rules:$("ai-rules").value,
+        ...connection(), enabled:openChat.checked, model:modelSelect.value || customModel.value.trim(),
+        persona:$("ai-persona").value, rules:$("ai-rules").value,
         autoMessage:{
           enabled:autoOn.checked, prompt:$("auto-prompt").value, intervalMinutes:$("auto-interval").valueAsNumber,
           dailyLimit:$("auto-limit").valueAsNumber, quietStart:Number($("auto-start").value), quietEnd:Number($("auto-end").value),

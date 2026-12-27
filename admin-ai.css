@@ -12,6 +12,11 @@
 #ai-fields { margin: 0; padding: 0; border: 0; min-width: 0; color: var(--ink); font-size: .86rem; }
 #ai-chat .ai-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px 22px; }
 #ai-chat .ai-connection { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) minmax(0, 3.3fr); }
+@media (min-width: 801px) {
+  #ai-chat .ai-connection:has(#ai-base-field:not([hidden])) {
+    grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  }
+}
 #ai-chat .ai-stack { display: grid; gap: 14px; align-content: start; min-width: 0; }
 #ai-chat .ai-field { display: grid; gap: 6px; min-width: 0; align-content: start; font-weight: 650; }
 #ai-chat .ai-inline { display: flex; align-items: center; gap: 8px; min-width: 0; }
