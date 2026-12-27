@@ -1,3 +1,4 @@
+import { adminToken } from "../admin-token.js";
 /* 群管考核 · 成绩读取 / 删除（只给自己用，带令牌）
  * ============================================================
  * GET    /api/exam-results?token=<令牌>          → 全部答卷，按分数从高到低
@@ -43,8 +44,7 @@ async function checkToken(token) {
 }
 
 export async function onRequestGet(context) {
-  const url = new URL(context.request.url);
-  const token = url.searchParams.get("token") || context.request.headers.get("x-token") || "";
+  const token = adminToken(context.request, true);
   if (!token) return json({ ok: false, error: "缺少令牌" }, 401);
   if (!(await checkToken(token))) return json({ ok: false, error: "令牌不正确" }, 403);
 
@@ -89,7 +89,7 @@ export async function onRequestGet(context) {
 
 export async function onRequestDelete(context) {
   const url = new URL(context.request.url);
-  const token = url.searchParams.get("token") || context.request.headers.get("x-token") || "";
+  const token = adminToken(context.request, true);
   const id = (url.searchParams.get("id") || "").trim();
 
   if (!token) return json({ ok: false, error: "缺少令牌" }, 401);

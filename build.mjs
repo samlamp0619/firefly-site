@@ -222,8 +222,8 @@ await bakeCounter();
 log("");
 log("[3/3] 给静态资源加内容哈希");
 const total = [];
-// 只处理还留在站上的页面：交互页和管理后台都已下架
-for (const page of ["index.html", "404.html", "settings.html"]) {
+// 公开站点和管理员登录页；访客交互页不发布。
+for (const page of ["index.html", "404.html", "settings.html", "p-dsfdt3i28u.html"]) {
   total.push(...processHtml(join(HERE, page)));
 }
 

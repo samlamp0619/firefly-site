@@ -1,3 +1,4 @@
+import { adminToken } from "../admin-token.js";
 /**
  * 管理员工具：/api/auth-admin?token=<管理员 token>
  *
@@ -54,7 +55,7 @@ export async function validAdminToken(token) {
 }
 
 async function authorize(context) {
-  const token = new URL(context.request.url).searchParams.get("token") || "";
+  const token = adminToken(context.request);
   return validAdminToken(token);
 }
 

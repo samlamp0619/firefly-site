@@ -1,3 +1,4 @@
+import { adminToken } from "../admin-token.js";
 /* 投稿数据读取接口（只给自己用，带令牌）
  * ============================================================
  * 路由：GET /api/submissions?token=<令牌>
@@ -52,8 +53,7 @@ async function checkToken(token) {
 }
 
 export async function onRequestGet(context) {
-  const url = new URL(context.request.url);
-  const token = url.searchParams.get("token") || context.request.headers.get("x-token") || "";
+  const token = adminToken(context.request, true);
   if (!token) return json({ ok: false, error: "缺少令牌" }, 401);
   if (!(await checkToken(token))) return json({ ok: false, error: "令牌不正确" }, 403);
 
@@ -84,7 +84,7 @@ export async function onRequestGet(context) {
    控制台的 Blob 只有只读浏览，删不掉东西，所以这里补一个。 */
 export async function onRequestDelete(context) {
   const url = new URL(context.request.url);
-  const token = url.searchParams.get("token") || context.request.headers.get("x-token") || "";
+  const token = adminToken(context.request, true);
   const id = (url.searchParams.get("id") || "").trim();
 
   if (!token) return json({ ok: false, error: "缺少令牌" }, 401);

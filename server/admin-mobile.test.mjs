@@ -16,9 +16,9 @@ test('private console', async t=>{
   const testSite=pathToFileURL(dir+'/');
   await mkdir(join(dir,'server')); await mkdir(join(dir,'edge-functions/api'),{recursive:true});
   await writeFile(join(dir,'package.json'),'{"type":"module"}');
-  for (const f of ['server/store.js','server/resolve-hook.mjs',...['auth-admin','admin-mobile','community-posts','community-comments','chat-send'].map(n=>'edge-functions/api/'+n+'.js')]) {
+  for (const f of ['server/store.js','server/resolve-hook.mjs','edge-functions/admin-token.js',...['admin-stats','submissions','exam-results','auth-admin','admin-mobile','community-posts','community-comments','chat-send'].map(n=>'edge-functions/api/'+n+'.js')]) {
     let src=await readFile(new URL('../'+f,import.meta.url),'utf8');
-    if (f.endsWith('auth-admin.js')) src=src.replace(/const TOKEN_SHA256 = "[0-9a-f]+";/,`const TOKEN_SHA256 = "${createHash('sha256').update(token).digest('hex')}";`);
+    if (f.startsWith('edge-functions/api/')) src=src.replace(/const TOKEN_SHA256 = "[0-9a-f]+";/,`const TOKEN_SHA256 = "${createHash('sha256').update(token).digest('hex')}";`);
     await writeFile(join(dir,f),src);
   }
   process.env.SAMLAMP_DB=':memory:';
@@ -37,6 +37,16 @@ test('private console', async t=>{
   const account=`users/${uid}.json`;
   const user={regId:uid,sid:'000001',username:'小灯',email:'fixture@test.invalid',hash:'fixture-only',createdAt:new Date().toISOString()};
   await users.setJSON(account,user);
+  await t.test('web console reads require a valid administrator header',async()=>{
+    for (const route of ['admin-stats','auth-admin','submissions','exam-results']) {
+      const {onRequestGet}=await api(route);
+      const read=headers=>onRequestGet({request:new Request('https://example.test/api/'+route,{headers})});
+      assert.equal((await read({})).status,401,route);
+      const res=await read({Authorization:'Bearer '+token});
+      assert.equal(res.status,200,route);
+      assert.equal((await res.json()).ok,true,route);
+    }
+  });
   const {ticket,counts}=await post('subscribe');
   await t.test('authentication and separation of listener permissions',async()=>{
     await post('home',{},'invalid',401); await post('home',{},ticket,401);

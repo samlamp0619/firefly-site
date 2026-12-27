@@ -1,3 +1,4 @@
+import { adminToken } from "../admin-token.js";
 /**
  * 评论：/api/community-comments
  *
@@ -86,7 +87,7 @@ async function session(request) {
 }
 
 async function isAdmin(request) {
-  const token = new URL(request.url).searchParams.get("token") || "";
+  const token = adminToken(request);
   if (!token) return false;
   return (await sha256Hex(token)) === TOKEN_SHA256;
 }

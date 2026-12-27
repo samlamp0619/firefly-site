@@ -1,3 +1,4 @@
+import { adminToken } from "../admin-token.js";
 /**
  * 后台概览：GET /api/admin-stats?token=<管理员 token>
  *
@@ -44,7 +45,7 @@ async function safeList(store, prefix) {
 
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
-  const token = url.searchParams.get("token") || "";
+  const token = adminToken(context.request);
   if (!token || (await sha256Hex(token)) !== TOKEN_SHA256) {
     return json({ ok: false, error: "令牌不对" }, 401);
   }
