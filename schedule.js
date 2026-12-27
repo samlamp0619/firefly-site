@@ -144,12 +144,18 @@
       medley: ["烂关系", "你是我爱这世界的原因", "真命天女"] },
 
     /* ---------- 2026.12 ---------- */
-    { date: "2026-12-04", song: "譬如我", singer: "洛天依Official", submitter: "", link: "" },
-    { date: "2026-12-11", song: "白月光与朱砂痣", singer: "大籽", submitter: "流萤622", link: "" },
-    { date: "2026-12-18", song: "Dream of firefly", singer: "JEReka", submitter: "愿为星萤照夜行", link: "" },
+    { date: "2026-12-04", song: "譬如我", singer: "洛天依Official", submitter: "", link: "https://www.bilibili.com/video/BV1kSkszPEa7" },
+    { date: "2026-12-11", song: "白月光与朱砂痣", singer: "大籽", submitter: "流萤622", link: "https://www.bilibili.com/video/BV1xjCtz7Eu8" },
+    { date: "2026-12-18", song: "Dream of firefly", singer: "JEReka", submitter: "愿为星萤照夜行", link: "https://www.bilibili.com/video/BV1ZxUezAEYh" },
     { date: "2026-12-20", song: "按下按钮03", singer: "", submitter: "", link: "" },
-    { date: "2026-12-25", song: "我知道", singer: "By2", submitter: "Lain.", link: "" },
+    { date: "2026-12-25", song: "我知道", singer: "By2", submitter: "Lain.", link: "https://www.bilibili.com/video/BV1P7SgzLEHJ" },
     { date: "2026-12-31", song: "我想长大是个谎言", singer: "上下左右p/诗岸", submitter: "", link: "" },
+
+    /* ---------- 2027.01 ---------- */
+    { date: "2027-01-01", song: "2026流萤翻唱合集", singer: "", submitter: "", link: "" },
+    { date: "2027-01-02", song: "DEMON'S SHOT", singer: "Aiobahn +81/", submitter: "", link: "" },
+    { date: "2027-01-08", song: "失眠", singer: "Suki刘舒妤", submitter: "星间一点萤", link: "" },
+    { date: "2027-01-15", song: "按下按钮04", singer: "", submitter: "", link: "" },
 
   ];
 
