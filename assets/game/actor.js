@@ -88,5 +88,5 @@ export async function loadActor(scene) {
     bust.position.x=.005*Math.cos(t*.92);
     bust.position.y=1.32+.003*talk*Math.sin(t*7);
   }
-  return {root,update,act,drink:value=>{sip=value}};
+  return {root,update,act,portrait:images[1].image,drink:value=>{sip=value}};
 }

@@ -15,7 +15,7 @@ const stools=[-2.23,-1.24,1.24,2.23];
 export const seats=[
  ...booths.map(({x,z,side})=>({
   id:side>0?'east':'west',title:'坐下 · 窗边沙发',x,z,reach:2.44,
-  eye:[x+side*.83,1.19,z+.38],yaw:side*.87,pitch:-.17,booth:true
+  eye:[x+side*.83,1.19,z+.38],yaw:side*1.06,pitch:-.255,booth:true
  })),
  ...stools.map(x=>({
   id:'stool'+x,title:'坐下 · 吧台高凳',x,z:-.852,reach:1.65,
@@ -32,7 +32,7 @@ export async function lounge(scene) {
   const PI=Math.PI,half=PI/2,tau=PI*2;
   const gold=0xd7a15b,lightGold=0xf6ce83,brass=0x90603a,ink=0x121527,navy=0x233047,wood=0x532e33,
     velvet=0x743d54,aqua=0x296779,trim=0x435674;
-  const room=new T.Group(), solid=[],colliders=[],mats=new Map();
+  const room=new T.Group(), solid=[],colliders=[],mats=new Map(),moving=[];
   scene.add(room);
   const block=(x,z,w,d)=>colliders.push([x-w/2,x+w/2,z-d/2,z+d/2]);
   let seed=857;
@@ -56,6 +56,13 @@ export async function lounge(scene) {
   function mesh(g,geo,x,y,z,m){
     const a=new T.Mesh(geo,m.isMaterial?m:mat(m));g.add(a);a.position.set(x,y,z);
     solid.push(a);return a;
+  }
+  // Parts of a moving object must be merged in its local space. Each door
+  // leaf can then rotate around its hinge without a draw per brass fitting.
+  function assembly(parent,build){
+    const start=solid.length;
+    build();
+    moving.push([parent,solid.splice(start)]);
   }
   const box=(g,x,y,z,w,h,d,m)=>mesh(g,new T.BoxGeometry(w,h,d),x,y,z,m);
   const cyl=(g,x,y,z,t,b,h,m,n=20)=>mesh(g,new T.CylinderGeometry(t,b,h,n),x,y,z,m);
@@ -148,11 +155,18 @@ export async function lounge(scene) {
   function bottle(g,x,y,z,h,clr,i){
     const a=group(x,y,z,0,g);a.scale.setScalar(h/.38);
     const rt=.068-(i%3)*.008;
-    lathe(a,0,0,0,[[.009,0],[rt-.006,.003],[rt,.015],[rt,.191],[rt*.94,.214],[.023,.263],[.02,.34],[.025,.352],[.023,.365]],clr,12);
-    cyl(a,0,.365,0,.024,.024,.054,i%2?brass:gold,10);
-    cyl(a,0,.311,0,.023,.023,.012,lightGold,10);
-    if(i%3!==0)cyl(a,0,.107,0,rt+.001,rt+.001,.09,mat(0xffe4b5,'lit','label'),12);
-    box(a,-rt*.62,.166,rt*.76,.005,.12,.006,mat(0x92a0aa,'glint'));
+    const near=g===room,n=near?32:12;
+    lathe(a,0,0,0,[[0,0],[rt-.011,0],[rt-.003,.006],[rt,.017],[rt,.188],[rt*.96,.21],[rt*.86,.224],[.027,.249],[.021,.264],[.02,.34],[.025,.352],[.023,.365]],clr,n);
+    cyl(a,0,.365,0,.024,.024,.054,i%2?brass:gold,n);
+    cyl(a,0,.311,0,.023,.023,.012,lightGold,n);
+    if(i%3!==0||near)cyl(a,0,.107,0,rt+.001,rt+.001,.09,mat(0xffe4b5,'lit','label'),n);
+    box(a,-rt*.62,.17,rt*.78,.003,.036,.003,mat(0x92a0aa,'glint'));
+    if(near){
+      for(const y of [.029,.062,.152])ring(a,0,y,0,rt,.0019,gold,tau,n).rotation.x=half;
+      for(const y of [.342,.383])ring(a,0,y,0,.024,.0015,lightGold,tau,n).rotation.x=half;
+      cyl(a,0,.394,0,.018,.018,.005,clr,n);
+      diamond(a,0,.208,rt*.97,.007,.015,gold);
+    }
   }
   const colors=[0x1b8485,0x753142,0x425489,0x349993,0xb16237,0x236575];
   function cabinet(x,z){
@@ -202,8 +216,24 @@ export async function lounge(scene) {
     rod(room,[2.415*Math.cos(a),1.74+2.415*Math.sin(a),-6.33],[2.67*Math.cos(a),1.74+2.67*Math.sin(a),-6.33],.013,gold);
   }
   // Midnight station clock above the arch.
-  plane(room,0,3.64,-5.68,1.05,1.05,mat(0xffdd96,'cut','dial'));
-  ring(room,0,3.64,-5.7,.62,.014,gold);
+  const clock=group(0,3.64,-5.68);
+  cyl(clock,0,0,-.049,.547,.548,.08,ink,72).rotation.x=half;
+  plane(clock,0,0,0,1.052,1.052,mat(0xe7ba74,'cut','dial'));
+  for(const r of [.526,.553,.62])ring(clock,0,0,0,r,r===.553?.017:.009,gold,tau,96);
+  for(let i=0;i<60;i++){
+    const a=i*PI/30,g=group(0,0,0,0,clock);g.rotation.z=a;
+    box(g,0,.581,0,i%5?.004:.009,i%5?.019:.048,.012,i%5?brass:honey);
+    if(!(i%5))diamond(g,0,.62,0,.016,.036,lightGold);
+  }
+  const hand=group(0,0,.038,0,clock);
+  assembly(hand,()=>{
+    box(hand,0,.198,0,.01,.571,.01,mint);
+    diamond(hand,0,.478,0,.021,.051,mint);
+    ring(hand,0,-.114,0,.03,.006,mint);
+  });
+  ball(clock,0,0,.059,.049,gold);
+  ball(clock,0,0,.093,.028,aqua);
+  const tick=(seconds)=>{hand.rotation.z=-tau*(10+seconds)/60};
   // Front desk and inlaid stone.
   block(0,-1.86,5.3,.81);
   box(room,0,.51,-1.86,5.08,1,.636,wood);
@@ -295,28 +325,49 @@ export async function lounge(scene) {
   // Two seating areas, half-round benches, tables and a brass reading light.
   function booth(x,z,angle){
     const g=group(x,0,z,angle);
-    const bench=(y,r,height,m)=>{
-      const obj=mesh(g,new T.CylinderGeometry(r,r,height,36,1,true,PI*.43,PI*1.14),0,y,0,m);
-      return obj;
-    };
-    for(const r of [1.12,1.35]){
-      const c=bench(.64,r,1.14,velvet);c.material.side=T.DoubleSide;
-      for(const y of [.12,.49,1.2]){
-        const a=ring(g,0,y,0,r,.021,gold,PI*1.14);a.rotation.set(half,0,PI*.93);
+    // Continuous upholstery with closed ends. Radial compression at the
+    // buttons gives the backrest tufts without intersecting cylinders.
+    const begin=PI*.43,sweep=PI*1.14;
+    function wrap(profile,color,tuft=false){
+      const points=profile.map(p=>new T.Vector2(...p));
+      const geo=new T.LatheGeometry([...points,points[0]],tuft?144:80,begin,sweep);
+      if(tuft){
+        const pos=geo.attributes.position;
+        for(let i=0;i<pos.count;i++){
+          const x=pos.getX(i),z=pos.getZ(i),y=pos.getY(i),r=Math.hypot(x,z);
+          if(r>1.16||y<.61||y>1.17)continue;
+          const u=Math.floor(i/(points.length+1))/8;
+          const groove=Math.pow(Math.cos(PI*u),8);
+          const press=(.016+.036*Math.exp(-((y-.9)**2)/.008))*groove;
+          pos.setXYZ(i,x*(1+press/r),y,z*(1+press/r));
+        }
+        geo.computeVertexNormals();
       }
+      mesh(g,geo,0,0,0,color);
+      const cap=mat(color);cap.side=T.DoubleSide;
+      for(const a of [begin,begin+sweep])mesh(g,new T.ShapeGeometry(new T.Shape(points)),0,0,0,cap).rotation.y=a-half;
     }
-    for(let j=0;j<19;j++){
-      const a=PI*.43+PI*1.14*j/18,s=Math.sin(a),c=Math.cos(a);
-      cyl(g,s*1.219,.82,c*1.219,.127,.127,.843,velvet,10);
-      cyl(g,s*1.219,1.248,c*1.219,.128,.13,.028,gold,10);
-      ball(g,s*1.081,.93,c*1.081,.019,lightGold);
-      box(g,s,.317,c,.241,.377,.61,wood).rotation.y=a;
-      box(g,s,.508,c,.25,.132,.61,velvet).rotation.y=a;
-      // Rounded cushion lip, welt and brass-stud seam, batched with the room.
-      ball(g,s*.848,.563,c*.848,.17,velvet).scale.set(.96,.28,.96);
-      const edge=group(.71*s,.531,.71*c,a,g);
-      rod(edge,[-.092,0,0],[.092,0,0],.007,gold);
-      ball(g,s*1.058,.747,c*1.058,.012,brass);
+    function welt(r,y,thick,col){
+      const rim=ring(g,0,y,0,r,thick,col,sweep,80);
+      rim.rotation.set(half,0,half-begin-sweep);
+    }
+    wrap([[1.31,.055],[1.33,.126],[1.33,.467],[.712,.467],[.712,.105],[.754,.055]],wood);
+    wrap([[1.33,.37],[1.367,.44],[1.367,1.136],[1.35,1.19],[1.311,1.228],[1.26,1.25],
+     [1.193,1.25],[1.132,1.23],[1.095,1.19],[1.074,1.14],[1.055,1.07],[1.047,1.01],
+     [1.044,.955],[1.043,.9],[1.044,.845],[1.045,.79],[1.052,.722],[1.069,.625],[1.108,.37]],velvet,true);
+    wrap([[1.14,.443],[1.14,.584],[1.043,.61],[.927,.623],[.81,.62],[.748,.607],
+      [.703,.582],[.684,.543],[.684,.501],[.696,.466],[.746,.443]],velvet);
+    for(const [r,y] of [[.718,.13],[1.33,.13],[1.365,.47],[1.348,1.19]])welt(r,y,.017,gold);
+    for(const [r,y] of [[.684,.532],[1.108,1.208],[1.04,.608]])welt(r,y,.007,0xb77165);
+    for(let j=1;j<18;j++){
+      const a=begin+sweep*j/18,s=Math.sin(a),c=Math.cos(a);
+      ball(g,s*1.089,.90,c*1.089,.023,lightGold);
+      ball(g,s*.707,.359,c*.707,.011,brass);
+    }
+    for(const a of [begin,begin+sweep]){
+      const end=group(0,0,0,a,g);
+      for(const r of [1.15,1.29])rod(end,[0,.54,r],[0,1.15,r],.009,gold);
+      diamond(end,0,.83,1.218,.038,.094,gold);
     }
     for(let j=0;j<=10;j++){
       const a=angle+PI*.43+PI*1.14*j/10;
@@ -330,13 +381,86 @@ export async function lounge(scene) {
     block(x,z,1.02,1.02);
     return g;
   }
-  const [table]=booths.map(({x,z,angle})=>booth(x,z,angle));
+  const [table,tea]=booths.map(({x,z,angle})=>booth(x,z,angle));
   const card=group(.074,.832,.174,.25,table);
-  box(card,0,0,0,.34,.015,.221,0xffe5bd);box(card,0,.012,0,.33,.005,.002,brass);
-  cyl(card,0,.024,0,.039,.039,.019,0x9f2646);
-  // South vestibule with framed double doors.
-  box(room,0,2.43,6.64,13.6,4.9,.27,navy);
+  assembly(card,()=>{
+   box(card,0,0,0,.34,.01,.221,0xffe5bd);
+   for(const s of [-1,1]){
+    rod(card,[s*.168,.006,-.109],[0,.006,.022],.0013,brass);
+    rod(card,[s*.168,.006,.109],[s*.033,.006,0],.001,brass);
+    box(card,s*.16,.006,0,.002,.001,.204,brass);
+    box(card,0,.006,s*.102,.32,.001,.002,brass);
+   }
+   cyl(card,0,.012,.02,.035,.037,.012,0x9f2646,32);
+   ring(card,0,.018,.02,.03,.002,0xd36259).rotation.x=half;
+   plane(card,0,.019,.02,.054,.054,mat(0xffe2a0,'cut','dial')).rotation.x=-half;
+  });
+  // A cut sponge roll, a porcelain saucer, and the little fork left at the
+  // other seat. Its cream spiral is a single tube, not a stack of decals.
+  const cake=group(.052,.826,.094,-1.24,tea),cream=0xffead1;
+  lathe(cake,0,0,0,[[0,0],[.125,.002],[.178,.016],[.192,.027],[.189,.034],[.147,.018],[.102,.01],[0,.01]],cream,40);
+  ring(cake,0,.033,0,.188,.002,gold).rotation.x=half;
+  cyl(cake,0,.097,0,.094,.094,.165,0x995335,36).rotation.x=half;
   for(const s of [-1,1]){
+    cyl(cake,0,.097,s*.083,.086,.086,.004,0xeaa653,36).rotation.x=half;
+    const spiral=[];
+    for(let i=0;i<64;i++){
+      const r=.002+.072*i/63,a=i*.22;
+      spiral.push(new T.Vector3(r*Math.sin(a),.097+r*Math.cos(a),s*.085));
+    }
+    mesh(cake,new T.TubeGeometry(new T.CatmullRomCurve3(spiral),64,.008,6),0,0,0,cream);
+  }
+  for(let j=-2;j<=2;j++)ball(cake,0,.193,j*.028,.022,cream);
+  ball(cake,0,.226,.005,.026,0xb52541);
+  ball(cake,.026,.22,-.014,.022,aqua).scale.set(1.5,.25,.89);
+  rod(cake,[.22,.009,.164],[.22,.009,-.013],.008,gold);
+  for(const i of [-1,0,1])rod(cake,[.22+i*.008,.009,-.009],[.22+i*.009,.012,-.073],.0025,lightGold);
+  box(cake,.22,.009,-.01,.025,.007,.018,lightGold);
+  // South vestibule with framed double doors.
+  box(room,0,4.05,6.64,2.61,1.64,.27,navy);
+  box(room,0,0,8.57,5.76,.028,4.1,wood);
+  box(room,0,.019,8.55,1.92,.013,4.14,velvet);
+  box(room,0,3.52,8.56,5.76,.08,4.1,ink);
+  box(room,0,3.28,6.63,2.87,.125,.55,brass);
+  const doors=[],signals=[];
+  for(const s of [-1,1]){
+    box(room,s*4.05,2.43,6.64,5.49,4.9,.27,navy);
+    box(room,s*1.355,1.61,6.58,.112,3.22,.58,brass);
+    box(room,s*.893,.028,8.55,.018,.006,4.14,gold);
+    box(room,s*2.84,1.78,8.55,.11,3.57,4.14,navy);
+    plane(room,s*2.09,1.61,6.786,1.34,3.18,mat(0xe8cfaf,'lit','panel'));
+    for(const y of [.1,1.06,3.11])box(room,s*2.09,y,6.8,1.35,.042,.071,brass);
+    box(room,s*1.887,1.51,6.85,.115,.85,.143,gold);
+    lamp(room,s*1.887,1.73,6.988,.72);
+    const hinge=group(s*1.296,0,6.56);
+    doors.push([s,hinge]);
+    assembly(hinge,()=>{
+      box(hinge,-s*.646,1.62,0,1.284,3.22,.144,wood);
+      for(const face of [-1,1]){
+        const g=group(-s*.646,0,face*.072,face<0?PI:0,hinge),side=s*face;
+        box(g,0,1.62,.004,1.18,3.12,.025,gold);
+        box(g,0,1.62,.025,1.127,3.06,.025,ink);
+        for(const [y,h] of [[.503,.68],[2.08,2.01]]){
+          plane(g,0,y,.04,.96,h,mat(0xffdfa7,'lit','panel'));
+          for(const d of [-1,1]){
+            box(g,d*.487,y,.052,.017,h,.026,brass);
+            box(g,0,y+d*h/2,.052,.99,.024,.042,brass);
+          }
+        }
+        // The two half-dials separate at the centre seam.
+        const seal=plane(g,-side*.342,2.184,.08,.592,1.184,mat(0xffdea2,'cut','dial'));
+        const uv=seal.geometry.attributes.uv;
+        for(let i=0;i<uv.count;i++)uv.setX(i,(uv.getX(i)+(side>0?1:0))/2);
+        const hx=-side*.383;
+        for(const y of [1.09,1.532]){
+          rod(g,[hx,y,.04],[hx,y,.174],.033,brass);
+          ball(g,hx,y,.067,.063,gold);ball(g,hx,y,.169,.039,lightGold);
+        }
+        rod(g,[hx,1.08,.174],[hx,1.54,.174],.025,lightGold,16);
+        rod(g,[hx,1.153,.174],[hx,1.474,.174],.03,brass,16);
+        for(const y of [.2,1.615,3.06])cyl(g,side*.609,y,.032,.036,.036,.222,gold,12);
+      }
+    });
     for (const y of [.16,1.07,4.57]){
       box(room,s*3.99,y,6.455,5.22,.069,.094,brass);
     }
@@ -352,16 +476,17 @@ export async function lounge(scene) {
   }
   for(const s of [-1,1]){
     for(let i=1;i<=3;i++)plane(room,s*(.86+1.61*i),2.38,6.493,1.55,4.69,mat(0xfcdbbb,'lit','panel'));
-    box(room,s*.647,1.62,6.41,1.28,3.22,.16,wood);
-    box(room,s*.647,1.62,6.30,1.09,3.08,.06,gold);
-    box(room,s*.647,1.62,6.25,1.045,3.025,.06,ink);
-    rod(room,[s*.218,1.08,6.16],[s*.218,1.76,6.16],.03,gold);
     lamp(room,s*1.64,1.58,6.14,.77);
     box(room,s*1.64,.785,6.14,.325,1.57,.32,brass);
     block(s*1.64,6.14,.34,.38);
   }
   for(const r of [1.24,1.33])ring(room,0,3.24,6.24,r,.034,gold,PI);
-  plane(room,0,2.24,6.198,1.36,1.36,mat(0xffdea2,'cut','dial'));
+  for(const x of [-.18,0,.18])signals.push(halo(room,x,1.82,6.78,.31,0xffc376,.95,true));
+  function door(progress,count){
+    for(const [s,hinge] of doors)hinge.rotation.y=-s*progress*1.51;
+    signals.forEach((star,i)=>{star.visible=count>i&&progress<.45;star.material.opacity=1-progress*2});
+  }
+  door(0,0);
   // Tripod telescope.
   const scope=group(4.76,0,-3.82,-.65);
   block(4.76,-3.82,.87,1.06);
@@ -373,7 +498,13 @@ export async function lounge(scene) {
   cyl(scope,0,1.21,0,.16,.16,.105,gold);
   const tube=group(0,1.43,0,0,scope);
   tube.rotation.x=-1.14;
-  for(const [y,r,h,m] of [[0,.147,.92,aqua],[.49,.173,.187,gold],[.59,.139,.019,mint],[-.49,.143,.084,gold],[-.63,.065,.205,brass],[-.76,.079,.081,ink],[.28,.16,.048,gold],[-.1,.158,.12,gold]])cyl(tube,0,y,0,r,r,h,m);
+  assembly(tube,()=>{
+    for(const [y,r,h,m] of [[0,.147,.92,aqua],[.49,.173,.187,gold],[.59,.139,.019,mint],[-.49,.143,.084,gold],[-.63,.065,.205,brass],[-.76,.079,.081,ink],[.28,.16,.048,gold],[-.1,.158,.12,gold]])cyl(tube,0,y,0,r,r,h,m);
+    for(let i=0;i<24;i++)box(tube,.15*Math.sin(i*tau/24),-.102,.15*Math.cos(i*tau/24),.015,.064,.015,brass);
+    for(const y of [-.55,-.679])cyl(tube,0,y,0,.071,.071,.015,lightGold);
+    cyl(tube,0,-.803,0,.05,.05,.008,0x3466a0);
+    ring(tube,0,-.805,0,.053,.004,gold).rotation.x=half;
+  });
   // Gramophone: flared brass horn and shellac disc.
   const stereo=group(-4.86,0,-.38,.98);
   block(-4.86,-.38,1.22,1.23);
@@ -382,7 +513,13 @@ export async function lounge(scene) {
   for(const x of [-.4,.4])box(stereo,x,.48,.438,.036,.83,.033,gold);
   plane(stereo,0,.47,.447,.656,.657,mat(0xffd482,'cut','dial'));
   cyl(stereo,0,1.088,.065,.317,.317,.077,ink,40);
-  cyl(stereo,0,1.133,.065,.095,.095,.018,gold);
+  for(let i=0;i<12;i++)ring(stereo,0,1.127,.065,.123+i*.016,.0017,trim,tau,60).rotation.x=half;
+  cyl(stereo,0,1.133,.065,.095,.095,.018,velvet);
+  const disc=new T.Mesh(new T.CircleGeometry(.09,48),mat(0xffdd96,'cut','dial'));
+  disc.position.set(0,1.144,.065);disc.rotation.x=-half;stereo.add(disc);
+  cyl(stereo,0,1.153,.065,.012,.013,.042,gold);
+  ball(stereo,.152,1.156,.079,.027,brass);
+  rod(stereo,[.152,1.156,.079],[.128,1.127,.069],.005,lightGold);
   rod(stereo,[.29,1.04,-.3],[.29,1.42,-.3],.061,brass);
   rod(stereo,[.3,1.23,-.25],[.152,1.156,.079],.017,lightGold);
   const horn=group(.29,1.38,-.3,-.63,stereo);horn.rotation.x=.82;
@@ -403,18 +540,19 @@ export async function lounge(scene) {
   }
   // Compile static geometry into one draw per material.
   room.updateMatrixWorld(true);
-  const batches=new Map();
-  for(const o of solid){
-    if(!batches.has(o.material))batches.set(o.material,[]);
-    const geometry=o.geometry.index?o.geometry.toNonIndexed():o.geometry;
-    geometry.applyMatrix4(o.matrixWorld);
-    batches.get(o.material).push(geometry);
-    o.removeFromParent();
-  }
-  for(const [m,geos] of batches){
-    const obj=new T.Mesh(mergeGeometries(geos),m);
-    scene.add(obj);
-    for(const g of geos)g.dispose();
+  for(const [parent,parts] of [[scene,solid],...moving]){
+    const batches=new Map(),inverse=parent.matrixWorld.clone().invert();
+    for(const o of parts){
+      if(!batches.has(o.material))batches.set(o.material,[]);
+      const geometry=o.geometry.index?o.geometry.toNonIndexed():o.geometry;
+      geometry.applyMatrix4(o.matrixWorld).applyMatrix4(inverse);
+      batches.get(o.material).push(geometry);
+      o.removeFromParent();
+    }
+    for(const [m,geos] of batches){
+      parent.add(new T.Mesh(mergeGeometries(geos),m));
+      for(const g of geos)g.dispose();
+    }
   }
   const dust=new T.BufferGeometry(),dots=[];
   for(let i=0;i<315;i++)dots.push(rnd()*12-6,rnd()*4.3,rnd()*11.9-6);
@@ -424,9 +562,23 @@ export async function lounge(scene) {
   const markers=objects.map(o=>halo(room,o.x,o.id==='host'?2.06:o.y+.81,o.z,.45,0xffde88,1,true));
   const cups=makeCups(scene,tex);
   const windows=[...mats.values()].filter(m=>m.userData.kind==='sky');
-  function update(t,seen,playing){
-    for(const m of windows)m.map=playing?tex.distant:tex.night;
+  const scenery=panorama(tex.night.image),starColors=[0xffdf9e,0x93edff,0xe4ffff,0xff9a76,0xffbf9b,0xffefab];
+  let destination=0;
+  function sky(id){
+    if(destination===id)return;
+    destination=id;
+    if(id)scenery.draw(id);
+    moon.color.set([0xb1d6ff,0x87e7ff,0xa4c8ff,0xffa08b,0xffc1ba,0xffdc9a][id]);
+    motes.material.color.set(starColors[id]);
+    for(const m of windows)m.color.set(id?0xffffff:m===windows[0]?0x9286ae:0x8d8cb1);
+  }
+  function update(t,seen,playing,close=playing){
+    for(const m of windows)m.map=destination?scenery.map:close?tex.distant:tex.night;
+    card.visible=!seen.has('letter');
+    if(seen.has('record'))disc.rotation.z=-t*2.8;
+    tube.rotation.x=T.MathUtils.lerp(tube.rotation.x,seen.has('scope')?-.87:-1.14,.08);
     motes.rotation.y=t*.013;motes.position.y=Math.sin(t*.4)*.09;
+    if(destination===2)motes.position.y-=.43*Math.sin(t*.18);
     markers.forEach((m,i)=>{
       m.visible=!playing&&!seen.has(objects[i].id);
       m.position.y=(i?objects[i].y+.86:1.98)+Math.sin(t*2+i)*.043;
@@ -437,7 +589,83 @@ export async function lounge(scene) {
   function canStand(x,z){
     return Math.abs(x)<6.16&&Math.abs(z)<6.04&&!colliders.some(([l,r,b,f])=>x>l-.235&&x<r+.235&&z>b-.235&&z<f+.235);
   }
-  return {update,cups,canStand};
+  return {update,cups,canStand,door,sky,tick};
+}
+
+// One reusable sky texture instead of an extra panorama download per stop.
+// The horizon sits at 68%: it clears the windowsill in the seated camera.
+function panorama(image){
+  const canvas=document.createElement('canvas'),w=1536,h=768;
+  canvas.width=w;canvas.height=h;
+  const c=canvas.getContext('2d'),map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  const line=(x,y,X,Y,color,width=1)=>{
+    c.beginPath();c.moveTo(x,y);c.lineTo(X,Y);c.lineWidth=width;c.strokeStyle=color;c.stroke();
+  };
+  function gradient(a,b,stops){
+    const g=c.createLinearGradient(0,a,0,b);
+    stops.forEach(([p,v])=>g.addColorStop(p,v));c.fillStyle=g;c.fillRect(0,a,w,b-a);
+  }
+  function draw(id){
+    let seed=537;
+    const rnd=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+    c.drawImage(image,0,0,w,h);
+    if(id===1){
+      gradient(0,524,[[0,'#14275644'],[.81,'#00789944'],[1,'#72f2e7cb']]);
+      gradient(524,h,[[0,'#137b8d'],[.4,'#112353'],[1,'#090f2a']]);
+      for(let i=0;i<4300;i++){
+        const x=rnd()*w,y=524+230*rnd()**2;
+        line(x,y,x+2+rnd()*(y-495)*.12,y,rnd()>.4?'#7fe4d775':'#071c46aa');
+      }
+      line(0,524,w,524,'#b8ffff',2);
+    }else if(id===2){
+      gradient(0,h,[[0,'#14416522'],[.54,'#87e4ee55'],[.75,'#c7faffb0'],[1,'#b9ceff']]);
+      for(let i=0;i<128;i++){
+        c.save();c.translate(rnd()*w,rnd()>.38?552+rnd()*52:241+rnd()*47);c.rotate(rnd()*3);
+        const length=7+rnd()*35;
+        for(let j=0;j<6;j++){
+          c.rotate(Math.PI/3);line(0,0,0,length,'#e2ffffc0',1.5);
+          for(const s of [-1,1])line(0,length*.52,s*length*.22,length*.74,'#e2ffff99');
+        }
+        c.restore();
+      }
+    }else if(id===3){
+      c.save();c.translate(0,h);c.scale(1,-1);c.drawImage(image,0,0,w,h);c.restore();
+      gradient(210,h,[[0,'#290e3966'],[.45,'#f25b6299'],[.72,'#ffb15fbd'],[1,'#3c194669']]);
+      line(0,365,w,365,'#221937',11);
+      for(let x=0;x<w;x+=256){
+        line(x,360,x,473,'#251d39',11);
+        for(let i=0;i<32;i++){
+          const a=i/32,Y=400+269*(a-.5)**2;
+          line(x+i*8,367,x+i*8,Y,'#31203d99');
+          line(x+i*8,Y,x+(i+1)*8,400+269*(a+1/32-.5)**2,'#ffb16b',2);
+        }
+      }
+    }else{
+      const dawn=id===5;
+      gradient(0,h,dawn?[[0,'#0c1f50'],[.44,'#527cbd'],[.6,'#e19186'],[.7,'#ffdc8a'],[1,'#6d4264']]:
+        [[0,'#11133566'],[.54,'#4b285edd'],[.69,'#fa7d70ec'],[.8,'#ffaa82'],[1,'#412a52']]);
+      const x=864,y=dawn?477:565;
+      const glow=c.createRadialGradient(x,y,16,x,y,205);
+      glow.addColorStop(0,'#fffed3');glow.addColorStop(.4,'#ffb46b88');glow.addColorStop(1,'#ff887800');
+      c.fillStyle=glow;c.fillRect(0,0,w,h);
+      c.beginPath();c.arc(x,y,dawn?35:23,0,Math.PI*2);c.fillStyle='#fffbd9';c.fill();
+      for(let i=0;i<112;i++){
+        const xx=rnd()*w,yy=375+rnd()*180;
+        line(xx,yy,xx+30+rnd()*125,yy-5,'#ffd7bf3b',1+3*rnd());
+      }
+      for(let j=0;j<3;j++){
+        c.fillStyle=['#9255717a','#4c395da6','#252442'][j];
+        for(let i=0;i<w;i+=9){
+          const top=526+32*j+rnd()*33+Math.sin(i*.028)*13;
+          c.fillRect(i,top,10,h-top);
+          if(rnd()>.8)c.fillRect(i+4,top-14,2,14);
+        }
+      }
+    }
+    map.needsUpdate=true;
+  }
+  return {draw,map};
 }
 
 // The inner surface and shell use independent normals, so the bright fluid

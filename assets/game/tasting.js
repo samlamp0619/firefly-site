@@ -24,7 +24,7 @@ export const drinks=[
 // 一站两幕：上半场拿到车票，下半场带一份补给赴约。规则在开局时锁定。
 export const stops=[
  {name:'初灯站',cap:24,limit:24,music:{mid:7,high:14,sourceMax:15},acts:[
-  ['试温','留杯升温 +2','打赢一场，车票就亮半颗星。两半拼起来，我们就能去下一站。'],
+  ['试温','留杯升温 +2','你赢一场，车票就亮半颗星。两半拼起来，我们就能去下一站。'],
   ['灯芯','每次留杯，下轮双方 +1','你看，灯亮了一半。还有，别笑话我……那些吓人的酒名，是我照着旧菜单抄的。']]},
  {name:'回声湾',cap:27,limit:30,music:{mid:14,high:27,sourceMax:30},acts:[
   ['潮声','留杯升温 +4','每次碰杯，海湾都会把声音送回来。试试？我一直想知道，两个人的声音会不会多响一会儿。'],
@@ -37,7 +37,7 @@ export const stops=[
   ['星陨','每三轮送一杯烈酒','我试过把日出也放进梦里。可每次到这里，天就又黑了。照片里只有前一天的晚霞。']]},
  {name:'破晓港',cap:39,limit:46,music:{mid:28,high:55,sourceMax:61},acts:[
   ['晨雾','全场 +1，流萤会爆发','现在你知道我想借什么了吧？我想看看，星穹列车上的一个普普通通的早晨。'],
-  ['日出','每过两轮，全场再 +1','别急着替我描述。等你醒了，拍一张寄给我吧。拍糊了也没关系。']]}
+  ['日出','每过两轮，全场再 +1','天快亮了。等你听到第三声，就睁开眼睛。']]}
 ];
 export const lastStop=stops.length-1;
 export const supplies=[
@@ -59,7 +59,7 @@ export function musicTier(g){
 export const passages=[
  [
   ['半颗星','车票上洇开一点金色。流萤把它举到灯下。「原来真的能亮啊。我自己试的时候，怎么都不行。」'],
-  ['窗外的海','车轮终于响了。流萤赶紧跑到窗前，又回头招手。「快来！我只在书里见过海，帮我看看画得像不像。」']
+  ['窗外的海','我把剩下的那杯推到窗边。杯里漾起一道小小的浪。等我再抬头，海水已经铺到了天边。']
  ],[
   ['第二声笑','海风卷走了我们的碰杯声。片刻后，窗外传来一阵笑。我和流萤同时指着对方，谁都没承认。'],
   ['一小段录音','她把唱针轻轻提起。「留一点空白吧。等到最后一站，还想录一段。」']
@@ -70,20 +70,66 @@ export const passages=[
   ['颠倒的晚霞','列车驶过倒悬的桥。我认出了筑梦边境的屋顶，连栏杆上那道斜斜的影子都和那天一样。'],
   ['缺的那一格','整卷底片只有最后一格是空的。流萤翻来覆去地看了两遍。「这里本来应该是清晨。」']
  ],[
-  ['最后一次停靠','第五颗星亮了一半。她把一直藏在杯托下的东西递给我。是那张没有日期的车票，背面写着她的收件地址。'],
-  ['车窗的另一边','第五颗星亮起，窗外传来三声轻响。']
+  ['最后一次停靠','第五颗星亮了一半。流萤借走我的票，在背面写了几笔。「好啦，这下就算你睡过头，也知道往哪儿寄了。」'],
+  ['车窗的另一边','第五颗星亮起。流萤把最后一杯放在窗台上，屈起指节。笃、笃……第三声，落在了我额头抵着的玻璃上。']
  ]
 ];
 export const replies={
- photo:['我把第一缕晨光寄给你。','「收到了。原来，你们的早晨是这个颜色。」'],
- seat:['我给你留个靠窗的位置。','照片里，靠窗的椅子空着。她回得很快：「那可说好了。下次，不许在这个位置堆行李。」']
+ photo:['我把第一缕晨光寄给你。','收到啦。连窗上那道小小的额头印也拍进去了。'],
+ seat:['我给你留个靠窗的位置。','看见我的座位了。下次，别又拿它放行李哦。']
 };
+// A promise changes the conversation, never the difficulty or the rewards.
+const echoes=[
+ ['好，我等你的照片。','那就说好了，靠窗的位置归我。'],
+ ['拍照的时候，能把声音也留住吗？就像这片海，碰一下杯，它就学一声。','我坐在靠窗这边，你坐哪儿？……咦，海湾替你答了句「对面」。'],
+ ['雾气先别擦。我想在玻璃上画个取景框。你看，这样拍，刚好能装下两个人。','看，我在结霜的玻璃上画了两把椅子。这把是我的，旁边那把……我故意画得近了一点。'],
+ ['我把晚霞翻过来，想假装是日出。可我还是想知道，你寄来的清晨会是什么颜色。','我在靠窗那把椅子上系了条丝带。可惜底片里只有晚霞，天一黑，丝带就看不见了。'],
+ ['要是来不及对焦，就拍糊一点吧。我想要的是你睁眼看见的第一眼。','其实，能有个人一醒来就记得给我留座……我已经很高兴了。']
+];
+export function greeting(save,route,act){
+ const line=stops[route].acts[act][2],echo=echoes[route][Number(save.reply==='seat')];
+ if(route===0&&!act){
+   if(!save.cleared.includes(0))return echo+line;
+   return save.reply==='seat'?'又回到初灯站了。靠窗的老位置，还是我的吧？':'又回到初灯站了。这次，换我给你拍张照片吧。';
+ }
+ if(((route===1||route===2)&&!act)||(route===3&&act))return echo;
+ if(route===lastStop&&act)return echo+'听到第三声，就睁开眼睛。';
+ return line;
+}
+export const openingVersion=2;
+export const introShots=[
+ {view:'window',label:'星穹列车　/　熄灯后',text:'观景车厢安静下来。我把外套往上拉了拉，额头抵着冰凉的车窗，正要睡着，口袋里轻轻震了一下。',action:'查看消息'},
+ {view:'phone',label:'未读消息　/　流萤',text:'一扇窗？我还没想好怎么回，她又发来一段三秒钟的录音。',action:'听听录音'},
+ {view:'ticket',label:'梦中　/　无日期的车票',text:'笃、笃、笃。最后一下，分明是从窗外传来的。我一低头，手里多了张车票。没有日期，只有五颗空心的星。',action:'循着声音往前走'},
+ {view:'door',label:'列车尽头　/　没有门牌的房间',text:'平时在这里，往左拐就是我的房间。今晚，走廊却多出一截。门缝里透着光，有人在等我回音。',action:'敲门'},
+ {view:'cross',label:'夜航酒馆　/　第一站之前',text:'门里传来一声「哎呀」，接着是杯碟碰在一起的脆响。隔着一整个车厢，我看见流萤正把第三只杯子摆好。',action:'走到吧台前'},
+ {view:'host',pose:'happy',label:'流萤　/　初次来访',text:'你真的听见了！我用忆质搭了个小小的候车室。可是，坐在里面的人总是盯着钟看……嗯，那个人就是我。',action:'所以，改成了酒馆？'},
+ {view:'host',pose:'shy',label:'流萤　/　第三只杯子',text:'对呀。等人的时候，可以先练练调饮料。你一杯，我一杯，剩下的留给下一站。只是，我一个人碰了好多次杯，钟都没走过。',action:'我和你碰一次试试。'},
+ {view:'clock',label:'流萤　/　两个人的车票',text:'……听！刚刚那一声，秒针动了。原来，车票上写的「两人同行」，真的得有另一个人回应才行。',action:'那你想借的窗呢？'},
+ {view:'host',pose:'happy',label:'流萤　/　明早的约定',text:'我试着把列车的窗也做了出来。可梦里过了好多个晚上，天都没亮。明天你醒来的时候，能让我也看看那扇窗吗？'}
+];
+const validReply=value=>typeof value==='string'&&Object.hasOwn(replies,value);
+export function promised(save){
+ return save?.openingVersion===openingVersion&&validReply(save.reply);
+}
+export function signTicket(save,step,reply){
+ if(step!==introShots.length-1||!validReply(reply))return false;
+ save.reply=reply;save.openingVersion=openingVersion;
+ return true;
+}
+export function stamps(save){
+ return stops.map((_,i)=>save.cleared.includes(i)?2:chapter(save,i));
+}
 export const endings={
- win:['01　/　FIRST LIGHT','窗边的早晨','第五颗星亮起。笃、笃、笃。我醒来时，阳光刚好落在列车窗边。我按下快门，把第一张照片发了过去。'],
+ win:['01　/　FIRST LIGHT','窗边的早晨','我从观景车厢醒来。玻璃上还留着一点雾气，阳光已经落在了我的袖口。'],
  loss:['02　/　NIGHT WATCH','再坐一会儿','流萤把最后一杯换成温水。「不用急着赢。下一次，记得把隔热留给最烫的那杯。」'],
  draw:['03　/　IN TANDEM','同一秒的焰火','两只杯底同时落在桌面。谁都没有再提胜负。窗外，是刚好赶上的一场流星雨。'],
- dawn:['04　/　HOMEBOUND','把清晨寄给你','笃、笃、笃。我醒来时，唱片里的笑声还在耳边。我沿着底片上的箭头，把晨光印在明信片上，寄给了她。']
+ dawn:['04　/　HOMEBOUND','把清晨寄给你','醒来时，唱片末尾的空白里，多了我们碰杯的声音。我顺着底片上的箭头，把清晨印在了那张明信片上。']
 };
+export function sendOff(ending,reply){
+ const frame=reply==='seat'?'我挪开背包，把靠窗的空座也拍了进去。':'我赶在第一缕光消失前按下了快门。';
+ return endings[ending][2]+frame+(ending==='dawn'?'明信片刚离手，手机就亮了。':'照片刚发出去，手机就震了一下。');
+}
 export const clues={
  record:{name:'旧唱片',body:'唱针划到尽头，传来三声轻响。是流萤在学敲车窗。她又录了一遍，最后没忍住，笑出了声。',bonus:'开局多一张「尾迹」'},
  scope:{name:'星轨底片',body:'取景器里，筑梦边境的晚霞倒悬在夜空。底片背后画了个小箭头，旁边写着：这边朝上！',bonus:'每局多一次换单'},
@@ -98,10 +144,21 @@ export function profile(raw={}){
  const stage=legacy?(old===2?lastStop:old):int(raw.stage,lastStop);
  const tickets=stops.map((_,i)=>i).filter(i=>i<=stage&&raw?.tickets?.includes?.(i));
  const cleared=stops.map((_,i)=>i).filter(i=>legacy?i<old: i<=stage&&raw?.cleared?.includes?.(i));
- return {version:3,stage,tickets,cleared,letterRead:raw?.letterRead===true,reply:raw?.reply==='seat'?'seat':'photo',resume:legacy?old:Number.isInteger(raw?.resume)?int(raw.resume,stage):stage,
+ const unlocked=Object.keys(endings).filter(k=>raw?.endings?.includes?.(k));
+ const reply=raw?.reply==='seat'?'seat':'photo';
+ const letters={};
+ for(const end of ['win','dawn']){
+   if(unlocked.includes(end)&&cleared.includes(lastStop)){
+     letters[end]=validReply(raw?.letters?.[end])?raw.letters[end]:reply;
+   }
+ }
+ // letterRead used to be set by Skip as well as the final reply. Do not
+ // import it as completion or reset any of the existing itinerary.
+ return {version:3,stage,tickets,cleared,openingVersion:promised(raw)?openingVersion:0,
+  reply,letters,resume:legacy?old:Number.isInteger(raw?.resume)?int(raw.resume,stage):stage,
   dust:int(raw?.dust,9999),rank:int(raw?.rank,3),
   items:Object.keys(clues).filter(k=>raw?.items?.includes?.(k)),
-  endings:Object.keys(endings).filter(k=>raw?.endings?.includes?.(k)),taught:raw?.taught===true};
+  endings:unlocked,taught:raw?.taught===true};
 }
 export function upgrade(save){
  if(save.dust<3||save.rank>=3)return false;
@@ -338,6 +395,7 @@ export function claim(g,save){
  }
  if(!g.practice)save.resume=clear?Math.min(lastStop,g.route+1):g.route;
  const name=clear&&g.route===lastStop&&save.items.length===3?'dawn':g.result.end;
+ if(clear&&g.route===lastStop)save.letters[name]=save.reply;
  if(!g.practice&&(!win||clear&&g.route===lastStop)&&!save.endings.includes(name))save.endings.push(name);
  return {name,dust,stamp,clear,unlock:save.stage>old};
 }

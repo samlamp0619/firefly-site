@@ -13,6 +13,47 @@ function finish(g,end='win'){
 const initial=G.profile();
 assert.equal(initial.version,3);
 assert.equal(G.lastStop,4);
+// The old "read" flag included skips. A reply can be committed only on the
+// final scene, without losing an in-progress leg or a previously earned item.
+const returning=G.profile({version:3,letterRead:true,reply:'seat',stage:2,resume:2,rank:2,dust:7,cleared:[0,1],tickets:[2],items:['scope']});
+assert.equal(G.promised(initial),false);
+assert.equal(G.promised(returning),false);
+const oldFinish=G.profile({version:3,stage:4,cleared:[4],endings:['win'],letterRead:true,reply:'seat'});
+G.signTicket(oldFinish,G.introShots.length-1,'photo');
+assert.deepEqual(oldFinish.letters,{win:'seat'});
+assert.equal(G.promised(G.profile({openingVersion:G.openingVersion,reply:'missing'})),false);
+assert.equal(G.promised(G.profile({openingVersion:G.openingVersion,reply:['seat']})),false);
+const last=G.introShots.length-1;
+assert.equal(G.introShots[last].action,undefined);
+for(const [step,shot] of G.introShots.slice(0,last).entries()){
+ assert(shot.action);
+ assert.equal(G.signTicket(returning,step,'photo'),false);
+}
+for(const reply of [null,undefined,'constructor','',false]){
+ assert.equal(G.signTicket(returning,last,reply),false);
+}
+assert.equal(G.promised(returning),false);
+assert.equal(G.signTicket(returning,last,'photo'),true);
+assert.equal(G.promised(G.profile(JSON.parse(JSON.stringify(returning)))),true);
+assert.deepEqual(G.stamps(returning),[2,2,1,0,0]);
+assert.equal(returning.rank,2);
+assert.equal(returning.dust,7);
+assert.equal(returning.resume,2);
+assert.deepEqual(returning.items,['scope']);
+for(let i=0;i<=G.lastStop;i++){
+ assert([0,1].some(a=>G.greeting(returning,i,a)!==G.greeting({...returning,reply:'seat'},i,a)));
+}
+for(const full of [false,true]){
+ const completed=G.profile({version:3,stage:4,tickets:[4],items:full?Object.keys(G.clues):[]});
+ G.signTicket(completed,last,'seat');
+ const matchup=G.newTable(completed,4);
+ finish(matchup);
+ const {name}=G.claim(matchup,completed);
+ assert.equal(name,full?'dawn':'win');
+ G.signTicket(completed,last,'photo');
+ assert.equal(G.profile(completed).letters[name],'seat');
+ assert.notEqual(G.sendOff(name,'photo'),G.sendOff(name,'seat'));
+}
 const legacy=G.profile({stage:2,dust:4,rank:1,items:['record'],endings:['win'],taught:true});
 assert.equal(legacy.stage,4);
 assert.equal(legacy.resume,2);

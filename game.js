@@ -1,6 +1,7 @@
 import * as T from './assets/vendor/three.module.js';
 import {lounge,objects,seats} from './assets/game/lounge.js';
 import {loadActor} from './assets/game/actor.js';
+import {souvenirs} from './assets/game/souvenirs.js';
 import * as G from './assets/game/tasting.js';
 const $=s=>document.querySelector(s),root=document.body,world=$('#world'),touch=matchMedia('(pointer:coarse)').matches||innerWidth<760;
 let renderer,scene,camera,room,actor,last=performance.now(),yaw=0,pitch=0,started=false,joystick=null,lookPointer=null,lastLook=null,axis={x:0,y:0},keys=new Set(),seen=new Set(),target=null,game=null,phase='intro',audio=null,timer=0,endingTrack='',matchTrack='WELCOME SHOT';
@@ -21,7 +22,7 @@ function nextMatchTrack(){
  try{localStorage.setItem(matchTrackKey,String(index+1))}catch{}
  return matchTracks[index];
 }
-let audioPrefs={musicOn:true,sfxOn:false,music:.38,sfx:.55};
+let audioPrefs={musicOn:true,sfxOn:true,music:.38,sfx:.55};
 try{audioPrefs={...audioPrefs,...JSON.parse(localStorage.getItem(audioKey)||'{}')}}catch{}
 audioPrefs.music=Math.max(0,Math.min(1,Number(audioPrefs.music)||0));
 audioPrefs.sfx=Math.max(0,Math.min(1,Number(audioPrefs.sfx)||0));
@@ -74,6 +75,10 @@ function syncBgm(){playBgm(trackForPhase())}
 function changeBgmVolume(){if(bgmIndex>=0)bgmDecks[bgmIndex].volume=audioPrefs.music}
 function setPhase(p){
  phase=p;root.dataset.phase=p;
+ mail=false;delete root.dataset.mail;
+ $('#end-copy').removeAttribute('aria-label');
+ if(p!=='opening')room.door(0,0);
+ if(p==='intro')$('#prologue-button').hidden=!G.promised(save);
  for(const id of ['intro','opening','explore','ending'])$('#'+id).hidden=id!==p;
  $('#table').hidden=p!=='table';
  $('#conversation').hidden=p!=='welcome';
@@ -85,6 +90,7 @@ function blip(ok=true){
  if($('#sound').getAttribute('aria-pressed')!=='true')return;
  try{audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=ok?630:255;g.gain.setValueAtTime(.024*audioPrefs.sfx,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.14);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.15)}catch{}
 }
+let props;
 async function init(){
  $('#loading').hidden=false;
  renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
@@ -93,6 +99,10 @@ async function init(){
  scene=new T.Scene();scene.background=new T.Color(0x111024);scene.fog=new T.FogExp2(0x101022,.009);
  camera=new T.PerspectiveCamera(touch?53:51,innerWidth/innerHeight,.06,110);camera.rotation.order='YXZ';
  [room,actor]=await Promise.all([lounge(scene),loadActor(scene)]);
+ scene.add(camera);
+ props=souvenirs(camera,actor.portrait,G.stops.map(s=>s.name));
+ props.stamp(G.stamps(save));
+ $('#prologue-button').hidden=!G.promised(save);
  camera.position.set(0,1.62,5.52);camera.rotation.set(-.015,0,0);
  compose();actor.update(camera,0,0,true);room.update(0,seen,true);renderer.render(scene,camera);$('#loading').remove();
  bind();requestAnimationFrame(loop);registerGameCache();
@@ -102,7 +112,7 @@ function registerGameCache(){
  navigator.serviceWorker.register('./game-sw.js',{scope:'./'}).catch(()=>{});
 }
 let seat=null,motion=null,secondary=null;
-const rise={id:'rise',title:'起身'},interactables=[...objects,...seats];
+const rise={id:'rise',title:'起身'},readTicket={id:'read',title:'翻看车票'},interactables=[...objects,...seats];
 function changeSeat(next){
  if(motion||phase!=='explore')return;
  const from=camera.position.clone(),stand=seat?.stand||{pos:from.clone(),yaw,pitch};
@@ -135,7 +145,7 @@ function seatUI(){
 function currentFocus(){
  if(!started||phase!=='explore'||motion)return null;
  if(seat){
-   const extra=!seat.booth?objects[0]:seat.id==='east'&&!seen.has('letter')?objects.find(o=>o.id==='letter'):null;
+   const extra=!seat.booth?objects[0]:seat.id==='east'&&!seen.has('letter')?objects.find(o=>o.id==='letter'):readTicket;
    return {o:rise,extra};
  }
  let best=null,bench=null;
@@ -194,6 +204,7 @@ function lock(){
  }
 }
 function explore(reset=false){
+ if(!G.promised(save))return;
  started=true;game=null;setPhase('explore');clearInput();
  if(reset){seat=motion=null;camera.position.set(0,1.56,3.93);yaw=0;pitch=-.074;}
  actor.act();room.cups.forEach(c=>{c.move();c.hover(false);c.fill(1);c.reveal(null);});
@@ -208,6 +219,7 @@ try{save=G.profile(JSON.parse(localStorage.getItem(key)))}catch{save=G.profile()
 seen=new Set(save.items);
 function persist(){
  save.items=[...seen];
+ props.stamp(G.stamps(save));
  try{localStorage.setItem(key,JSON.stringify(save))}catch{toast('无法写入本地存储，进度只在这次打开期间保留。')}
 }
 let supply=0,returnSpot=null,route=save.resume,transition=null;
@@ -215,6 +227,7 @@ const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n<0?'−'+Math.abs(n):'+'+n;
 const range=([l,h])=>l===h?fmt(l):fmt(l)+'~'+fmt(h);
 function sit(direct=false){
+ if(!G.promised(save))return;
  release();started=true;
  returnSpot=direct?[0,1.56,.13,0,-.064]:[...camera.position.toArray(),yaw,pitch];
  route=save.resume;welcome();
@@ -223,16 +236,12 @@ function welcome(){
  game=null;transition=null;
  setPhase('welcome');compose();
  const stop=G.stops[route],act=G.chapter(save,route);
- const [name,rule,line]=stop.acts[act];
- actor.act('happy',4.6,line);
+ const [name,rule]=stop.acts[act],line=G.greeting(save,route,act);
+ actor.act('happy',6,line);
  $('#tag').textContent=stop.name+'　·　'+(act?'下半场':'上半场')+' / '+name;
  $('#words').textContent=line;
  $('#effect').textContent='你 '+(stop.cap+save.rank+2*act+(act&&supply===0?3:0))+' : 流萤 '+(stop.limit+4*act)+'　·　'+rule;
  const teach=!act&&!save.taught&&route===0;
- if(route===0&&!act&&!save.cleared.includes(0)){
-   const intro=save.reply==='seat'?'那就说好了，靠窗的位置归我。':'我等你的照片。';
-   $('#words').textContent=intro+line;actor.act('happy',6,intro+line);
- }
  const action=button(teach?'跟流萤学两轮':'开始对决',()=>begin(teach),teach?'含首局引导':name);
  action.id='start';
  const alt=act?button('更换补给 · '+G.supplies[supply][0],supplies,G.supplies[supply][1]):
@@ -250,12 +259,14 @@ function station(){
    const act=G.chapter(save,i),state=i>save.stage?'未开放':act?'待赴约':save.cleared.includes(i)?'已抵达':'上半场';
    return '<p><b>'+s.name+'　·　'+state+'</b><br>'+s.acts.map(([name],j)=>j===act&&i<=save.stage?'<b>'+name+'</b>':name).join('　→　')+'</p>';
  }).join('')+'<p>每站两场。上半场获胜后保留车票，下半场获胜后前往下一站。<br><b>杯托 +'+save.rank+' / 3　·　星屑 '+save.dust+'</b><br>3 星屑永久提高 1 点上限。</p>',actions);
+ showTicket();
 }
 function leave(){
  const [x,y,z,a,b]=returnSpot;
  transition=null;camera.position.set(x,y,z);yaw=a;pitch=b;explore();
 }
 function begin(guide=false){
+ if(!G.promised(save))return;
  route=guide?0:route;
  matchTrack=nextMatchTrack();
  game=G.newTable(save,route,guide,Math.random,supply);game.teaching=guide;
@@ -267,11 +278,12 @@ function inspect(alt=false){
  const o=alt?secondary:target.o;
  if(!o)return;
  if(o===rise||o.eye){changeSeat(o===rise?null:o);return}
+ if(o===readTicket)return travelLog();
  if(o.id==='host'){sit();return;}
  const clue=G.clues[o.id];seen.add(o.id);interaction(null);persist();
  $('#found').textContent=seen.size+' / 3';
  if(!seat)$('#task b').textContent=seen.size===3?'纪念物已集齐，去吧台见流萤吧。':'前往吧台，和流萤交谈';
- modal(clue.name,'<p>'+clue.body+'</p><p><b>永久生效　·　'+clue.bonus+'</b></p>',[['收进口袋，继续探索']]);
+ modal(clue.name,'<p>'+clue.body+'</p><p>'+memory(o.id)+'</p><p><b>永久生效　·　'+clue.bonus+'</b></p>',[['收进口袋，继续探索']]);
  blip();
 }
 function say(line,expression='idle',length=3.2){
@@ -553,7 +565,7 @@ function finish(){
  if(game.practice){
    title='温习结束';copy='车票和航线进度没有改变。回到吧台，就能继续原来的旅程。';
  }else if(final){
-   copy+=G.replies[save.reply][1];
+   [title,copy]=G.passages[route][1];
  }else if(win){
    id='NIGHT EXPRESS　 /　 '+stop.name+' · '+(game.act?'抵达':'半程');
    [title,copy]=G.passages[route][game.act];
@@ -562,8 +574,17 @@ function finish(){
  $('#end-id').textContent=id;$('#end-title').textContent=title;$('#end-copy').textContent=copy;
  $('#result').textContent=stop.name+' · '+stop.acts[game.act][0]+'　'+game.you+' : '+game.her+'　·　星屑 +'+prize.dust+'　·　结局 '+save.endings.length+' / 4';
  const again=$('#again');
- again.textContent=game.practice?'返回吧台':prize.stamp?'选补给 · 下半场':prize.clear?(final?'回看航线':'前往 '+G.stops[route+1].name):'再试一次';
+ again.textContent=game.practice?'返回吧台':prize.stamp?'选补给 · 下半场':prize.clear?(final?'睁开眼睛':'前往 '+G.stops[route+1].name):'再试一次';
+ $('#leave').hidden=final;
  again.onclick=()=>{
+    if(final&&!mail){
+      mail=true;root.dataset.mail='true';compose();
+      $('#end-title').textContent=G.endings[prize.name][1];
+      $('#end-copy').textContent=G.sendOff(prize.name,save.reply);
+      $('#end-copy').setAttribute('aria-label',$('#end-copy').textContent+' 流萤：'+G.replies[save.reply][1]);
+      again.textContent='回看航线';$('#leave').hidden=false;blip();
+      return;
+    }
     if(game.practice){route=save.resume;return welcome()}
     if(!win)return begin();
     if(prize.clear&&!final)route++;
@@ -580,59 +601,123 @@ function modal(title,html,actions){
  if(!$('#panel').open)$('#panel').showModal();
  $('#panel').scrollTop=0;
 }
-// A first-person dream, told in the same room. No timed text or cutscene download.
-const introShots=[
- {label:'星穹列车　/　熄灯后',camera:[4.24,1.56,1.52,-Math.PI/2,.08],
-  text:'我靠着观景车厢的窗睡着了。笃、笃、笃。有人在敲玻璃。可这扇窗的外面，只有星海。',action:'睁开眼睛'},
- {label:'无日期的车票　/　梦中',camera:[0,1.54,3.36,Math.PI,.12],
-  text:'手机还亮着，流萤的消息底下多了一张车票。没有日期，只有五颗空心的星。我刚把票翻过来，走廊尽头就多了一扇黄铜门。',action:'推开那扇门'},
- {label:'夜航酒馆　/　第一站之前',camera:[0,1.54,5.28,0,.015],
-  text:'门后飘来橡木蛋糕卷的甜味。我回头看了一眼，列车的走廊不见了。吧台后面，有人踮起脚，朝我挥了挥手。',action:'走到吧台前'},
- {label:'流萤　/　夜航酒馆',text:'你真的来了！我用忆质做了这节车厢，试了好几次，一个人总开不动。对了，消息里说的那扇窗……你肯借给我吗？'}
-];
-let beat=0,directEntry=false;
+// Each action belongs to a single shot. The only exit is a valid promise on
+// the last shot; no timer, keyboard accelerator or old read flag can finish it.
+const {introShots}=G;
+let beat=0,directEntry=false,mail=false,shotAge=0,ready=false,knocks=0;
 function enterGame(direct){
- if(!save.letterRead)return prologue(direct);
+ if(phase!=='intro')return;
+ if(!G.promised(save))return prologue(direct);
  if(direct)sit(true);else explore(true);
  unlockBgm();
 }
 function prologue(direct){
- directEntry=direct;beat=0;setPhase('opening');unlockBgm();showBeat();
+ if(phase!=='intro')return;
+ directEntry=direct;beat=0;setPhase('opening');unlockBgm();
+ props.stamp(G.stops.map(()=>0));
+ showBeat();
 }
 function showBeat(){
- if(beat>=introShots.length){finishIntro();return}
- const shot=introShots[beat];
- compose();actor.act(beat===3?'happy':'idle',5.6,beat===3?shot.text:'');
- $('#scene-id').textContent='0'+(beat+1)+'　/　'+shot.label;
+ const step=beat,shot=introShots[step];
+ shotAge=0;knocks=0;ready=false;
+ compose();actor.act(shot.pose||'idle',7,shot.pose?shot.text:'');
+ if(shot.view==='clock')clink();
+ const opening=$('#opening'),responses=$('#responses');
+ opening.dataset.view=shot.view;
+ $('#scene-id').textContent=String(step+1).padStart(2,'0')+'　/　'+shot.label;
  $('#narrator').textContent=shot.text;
- const responses=$('#responses');
- if(shot.action)responses.replaceChildren(button(shot.action,()=>{beat++;showBeat();blip()},'›'));
- else responses.replaceChildren(...Object.entries(G.replies).map(([key,[line]])=>button(line,()=>finishIntro(key))));
+ const door=shot.view==='door';
+ function next(){
+  if(phase!=='opening'||beat!==step||!ready||$('#panel').open)return;
+  if(door){
+   knock();room.door(0,++knocks);
+   if(knocks<3){
+    responses.firstChild.firstChild.textContent=knocks===1?'再敲一下':'最后一下';
+    responses.firstChild.lastChild.textContent=knocks===1?'◆ ◇ ◇':'◆ ◆ ◇';
+    return;
+   }
+  }else blip();
+  beat++;showBeat();
+ }
+ if(shot.action)responses.replaceChildren(button(shot.action,next,door?'◇ ◇ ◇':'›'));
+ else responses.replaceChildren(...Object.entries(G.replies).map(([key,[line]])=>button(line,()=>finishIntro(step,key))));
+ for(const b of responses.children)b.disabled=true;
  const cap=$('.opening-caption');cap.classList.remove('arrive');void cap.offsetWidth;cap.classList.add('arrive');
 }
-function finishIntro(reply){
- if(phase!=='opening')return;
- save.letterRead=true;if(reply)save.reply=reply;persist();
- enterGame(directEntry);
+function finishIntro(step,reply){
+ if(phase!=='opening'||!ready||step!==beat||$('#panel').open||!G.signTicket(save,step,reply))return;
+ ready=false;persist();
+ if(directEntry)sit(true);else explore(true);
+}
+function knock(){
+ if(!audioPrefs.sfxOn)return;
+ try{
+  audio??=new AudioContext();
+  const at=audio.currentTime;
+  for(const [hz,level] of [[185,.15],[390,.067],[830,.024]]){
+   const o=audio.createOscillator(),g=audio.createGain();
+   o.frequency.setValueAtTime(hz,at);o.frequency.exponentialRampToValueAtTime(hz*.58,at+.12);
+   g.gain.setValueAtTime(level*audioPrefs.sfx,at);g.gain.exponentialRampToValueAtTime(.00001,at+.14);
+   o.connect(g).connect(audio.destination);o.start(at);o.stop(at+.15);
+  }
+ }catch{}
+}
+function entrance(){
+ const k=reduced?1:T.MathUtils.smoothstep(shotAge,.26,2.26);
+ room.door(reduced?1:T.MathUtils.smoothstep(shotAge,0,1.08),3);
+ camera.position.set(0,1.56+.024*Math.sin(k*5*Math.PI),9.54-5.9*k);
+ camera.rotation.set(.038-.073*k,0,0,'YXZ');
+}
+function openingFrame(dt){
+ const {view}=introShots[beat];
+ shotAge+=dt;
+ if(view==='ticket'&&knocks<3&&shotAge>.1+knocks*.325){knock();knocks++}
+ if(view==='clock'&&shotAge>.42+knocks){if(knocks<3)blip(false);knocks++}
+ if(view==='cross'&&!ready)entrance();
+ if((view==='phone'||view==='ticket')&&!ready){
+  const delay=view==='ticket'?.68:0;
+  props.pose(view,reduced?1:T.MathUtils.smoothstep(shotAge,delay,delay+.48));
+ }
+ const minTime=view==='ticket'?1.2:view==='clock'?1.1:view==='cross'&&!reduced?2.26:.48;
+ if(!ready&&shotAge>=minTime){
+  ready=true;
+  for(const b of $('#responses').children)b.disabled=false;
+ }
 }
 function travelLog(){
+ if(!G.promised(save))return;
  const entries=G.stops.flatMap((stop,i)=>{
    const done=save.cleared.includes(i),half=G.chapter(save,i);
    if(!done&&!half)return [];
-   return G.passages[i].slice(0,done?2:1).map(([title,copy],act)=>{
-     if(i===G.lastStop&&act===1){
-       const end=save.endings.includes('dawn')?'dawn':'win';
-       copy=G.endings[end][2]+G.replies[save.reply][1];
-     }
+   return G.passages[i].slice(0,done?2:1).map(([title,copy])=>{
      return '<p><b>'+stop.name+'　/　'+title+'</b><br>'+copy+'</p>';
    });
  });
+ if(save.cleared.includes(G.lastStop)){
+   for(const end of ['win','dawn']){
+     if(!save.endings.includes(end))continue;
+     const reply=save.letters[end]||save.reply;
+     entries.push('<p><b>回信　/　'+G.endings[end][1]+'</b><br>'+G.sendOff(end,reply)+'<br>「'+G.replies[reply][1]+'」</p>');
+   }
+ }
  modal('车票背面','<p>「明天早上，能借我一扇窗吗？」<br>我：'+G.replies[save.reply][0]+'</p>'+
    (entries.join('')||'<p>车票上有五颗空心的星。赢下一场，第一颗星就会亮起一半。</p>'),
    [['合上车票'],['夜航纪念物',journal]]);
+ showTicket();
+}
+function showTicket(){
+ props.print.className='ticket-print';props.print.setAttribute('role','img');
+ props.print.setAttribute('aria-label',G.stamps(save).map((n,i)=>G.stops[i].name+' '+['未盖印','半颗星','一颗星'][n]).join('，'));
+ $('#content').prepend(props.print);
+}
+function memory(id){
+ const seat=save.reply==='seat';
+ if(id==='record')return '我认出了那三声。原来，手机里那段录音的后半截，被她悄悄剪掉了。';
+ if(id==='scope')return seat?'底片的边角露出半截丝带。跟她系在靠窗那把椅子上的一模一样。':'我照着箭头转过底片。晚霞落回地面，最右边还空着一格。';
+ return seat?'我在收件地址旁画了一把小椅子，给靠窗的位置做了个记号。':'我把它夹在车票里。等我醒来，就把第一缕光留在这里。';
 }
 function journal(){
- const list=objects.slice(1).map(o=>'<p><b>'+G.clues[o.id].name+'</b>　'+(seen.has(o.id)?'已收藏<br>'+G.clues[o.id].body:o.area)+'<br>'+G.clues[o.id].bonus+'</p>').join('');
+ const list=objects.slice(1).map(o=>'<p><b>'+G.clues[o.id].name+'</b>　'+(seen.has(o.id)?'已收藏<br>'+G.clues[o.id].body+memory(o.id):o.area)+'<br>'+G.clues[o.id].bonus+'</p>').join('');
  modal('夜航纪念物',list+'<small>面向闪光点靠近互动，永久生效。集齐后赢下破晓港可解锁隐藏结局。<br>已解锁：'+(save.endings.map(id=>G.endings[id][1]).join(' · ')||'暂无结局')+'</small>',[['收好手册'],['车票背面',travelLog],['查看规则',menu]]);
 }
 function record(){
@@ -647,14 +732,16 @@ function record(){
 }
 function menu(){
  const actions=[['继续'],['牌谱与记录',record],['纪念物',journal]];
- if(save.letterRead)actions.push(['车票背面',travelLog]);
+ if(G.promised(save))actions.push(['车票背面',travelLog]);
+ else actions.splice(2,1);
  if(phase==='explore')actions.push(['回到入口',()=>explore(true)]);
- if(phase!=='intro')actions.push(['标题画面',()=>modal('返回标题？','<p>将结束对局。本局尚未结算的星屑不会保留。</p>',[['取消'],['返回标题',()=>{
+ if(phase!=='intro'&&phase!=='opening')actions.push(['标题画面',()=>modal('返回标题？','<p>将结束对局。本局尚未结算的星屑不会保留。</p>',[['取消'],['返回标题',()=>{
    game=null;transition=null;seat=motion=null;root.classList.remove('seated');started=false;actor.act();setPhase('intro');compose();
  }]])]);
  if(game||phase==='welcome')actions.splice(3,0,['离座',()=>modal('要离开吧台吗？','<p>当前对局不会保存。已结算的奖励与收藏仍在。</p>',[['继续'],['确认离座',leave]])]);
  const settings='<div class="audio-settings"><label><span>背景音乐</span><input id="music-volume" type="range" min="0" max="100" value="'+Math.round(audioPrefs.music*100)+'" aria-label="背景音乐音量"></label><label><span>提示音</span><input id="sfx-volume" type="range" min="0" max="100" value="'+Math.round(audioPrefs.sfx*100)+'" aria-label="提示音音量"></label></div>';
- modal('夜航手册','<p><b>目标</b>　五站，每站两场。先让流萤达到醉意上限。你先触线就输，同时触线算平局；轮满无人触线，按双方距离各自上限的比例判定。</p>'+
+ if(phase==='opening')modal('序章 · 声音设置',settings,[['继续序章']]);
+ else modal('夜航手册','<p><b>目标</b>　五站，每站两场。先让流萤达到醉意上限。你先触线就输，同时触线算平局；轮满无人触线，按双方距离各自上限的比例判定。</p>'+
  '<p><b>① 挑单</b>　先看三杯的醉意和 TP。不合适可以换单。洗杯会隐藏新杯，留杯始终明放中间。</p>'+
  '<p><b>② 连打</b>　达到牌面要求就能出牌，醉意不会被扣掉。先看流萤的动作，再决定要不要连打。她也会防守、反击。</p>'+
  '<p><b>③ 碰杯</b>　点杯即自取。只有打出引航后，下一次点杯才是给她。她从剩余杯中选一杯，两人同时结算。杯下是预计增量，红色表示可能触线。</p>'+
@@ -673,10 +760,21 @@ function compose(){
  const aspect=innerWidth/innerHeight,portrait=aspect<=1;
  camera.aspect=aspect;camera.clearViewOffset();
  const title=phase==='intro'||phase==='ending',close=phase==='welcome'||phase==='opening';
- const spaced=phase==='table';
- if(phase==='opening'&&beat<3){
-  const [x,y,z,angle,tilt]=introShots[beat].camera;
-  camera.fov=portrait?70:55;camera.position.set(x,y,z);camera.rotation.set(tilt,angle,0,'YXZ');
+ const spaced=phase==='table',view=phase==='opening'?introShots[beat].view:'';
+ const destination=phase==='explore'?save.resume:(phase==='intro'||view)?0:route;
+ const sunrise=mail||(phase==='explore'&&save.cleared.includes(G.lastStop)&&destination===G.lastStop);
+ room.sky(sunrise?G.lastStop+1:destination);
+ if(mail||view&&view!=='host'){
+  camera.fov=portrait?72:55;
+  if(view==='door'||view==='cross'){
+   if(view==='cross')entrance();
+   else{camera.position.set(0,1.56,9.54);camera.rotation.set(.038,0,0,'YXZ')}
+  }else if(view==='clock'){
+   const distance=portrait?Math.max(2.32,1.07/aspect):2.05;
+   camera.position.set(0,3.64,distance-5.68);camera.rotation.set(portrait?-.2:-.129,0,0,'YXZ');
+  }else{
+   camera.position.set(4.55,1.53,1.51);camera.rotation.set(.043,-Math.PI/2,0,'YXZ');
+  }
  }else if(phase==='explore'){
   camera.fov=portrait?75:64;camera.rotation.set(pitch,yaw,0,'YXZ');
  }else{
@@ -692,8 +790,9 @@ function compose(){
  room.cups.forEach(({root},i)=>{
   root.position.x=(i-1)*(portrait?Math.min(.255,aspect*.307):Math.min(.362,aspect*.25));
   root.scale.setScalar(portrait?Math.min(.72,aspect*1.35):.625);
-  root.visible=!close&&!title;
+  root.visible=view==='cross'||!close&&!title;
  });
+ props.pose(mail?'mail':view,(mail||ready||reduced)?1:0,mail?G.replies[save.reply][1]:'',save.reply==='seat');
  camera.updateProjectionMatrix();camera.updateMatrixWorld();placeCups();
 }
 function loop(now){
@@ -703,9 +802,13 @@ function loop(now){
  if(phase==='explore'&&!$('#panel').open){
   if(motion)moveSeat(dt);else walk(dt);camera.rotation.set(pitch,yaw,0,'YXZ');interaction(currentFocus());
  }
+ if(phase==='opening'&&!$('#panel').open)openingFrame(dt);
+ if(phase==='opening')room.tick(introShots[beat].view==='clock'?knocks:0);
+ else room.tick(G.promised(save)?Math.floor(t)%60:0);
  if(transition&&!$('#panel').open)frame(dt);
- actor.update(camera,t,dt,phase!=='explore'&&(phase!=='opening'||beat===3));
- room.update(t,seen,phase!=='explore');
+ const close=phase!=='explore'&&(phase!=='opening'||introShots[beat].view==='host');
+ actor.update(camera,t,dt,close);
+ room.update(t,seen,phase!=='explore',close&&!mail);
  renderer.render(scene,camera);
 }
 function stickMove(e){
@@ -723,7 +826,6 @@ function bind(){
  $('#prologue-button').onclick=()=>prologue(false);
  $('#enter-button').onclick=()=>enterGame(false);
  $('#quick').onclick=()=>enterGame(true);
- $('#fast-forward').onclick=()=>finishIntro();
  $('#action').onclick=()=>inspect();$('#secondary').onclick=()=>inspect(true);$('#journal').onclick=journal;
  $('#music').setAttribute('aria-pressed',String(audioPrefs.musicOn));
  $('#sound').setAttribute('aria-pressed',String(audioPrefs.sfxOn));
@@ -738,7 +840,7 @@ function bind(){
   if($('#panel').open)return;
   if(phase==='explore'&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(e.code)){keys.add(e.code);e.preventDefault()}
   if(e.repeat)return;
-  if(phase==='opening'&&e.code==='Escape'){finishIntro();return}
+  if(phase==='opening'&&e.code==='Escape'){e.preventDefault();return}
   if(phase==='explore'&&(e.code==='KeyE'||e.code==='KeyF'))inspect(e.code==='KeyF');
   if(e.code==='KeyM')menu();
   if(e.code==='Escape'&&game?.pending&&G.cancel(game))drawTable();
