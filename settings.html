@@ -38,10 +38,20 @@
     <h1 class="comm-top-title">设置</h1>
     <nav class="page-nav" aria-label="站内导航">
       <a href="index.html#schedule">排期</a>
+      <a href="community.html">社区</a>
+      <a href="chat.html">对话 →</a>
     </nav>
   </header>
 
   <main class="settings-main">
+
+    <!-- ================= 个人中心入口 ================= -->
+    <section class="settings-card glass" id="profile-entry">
+      <div class="settings-head">
+        <h2>个人中心</h2>
+      </div>
+      <a class="btn btn-primary auth-submit" href="profile.html" id="go-profile">打开个人中心 →</a>
+    </section>
 
     <section class="settings-card glass" id="appearance">
       <div class="settings-head">
@@ -101,6 +111,17 @@
         </div>
       </div>
 
+      <!-- 调色盘：只在纯色模式下出现 -->
+      <div class="settings-row" id="bg-color-row">
+        <div class="settings-row-text">
+          <b>背景颜色</b>
+        </div>
+        <div class="bg-color-wrap">
+          <input type="color" id="bg-color" value="#0d181c" aria-label="背景颜色" />
+          <code id="bg-color-hex">#0D181C</code>
+        </div>
+      </div>
+
       <div class="settings-row">
         <div class="settings-row-text">
           <b>自动轮换</b>
@@ -135,6 +156,8 @@
 
       <dl class="auth-facts settings-facts">
         <div><dt>站点</dt><dd><a href="index.html">samlamp.top</a></dd></div>
+        <div><dt>社区</dt><dd><a href="community.html">发帖 · 评论 · 点赞</a></dd></div>
+        <div><dt>在线对话</dt><dd><a href="chat.html">和 bot 聊天</a></dd></div>
         <div><dt>B 站</dt><dd><a href="https://space.bilibili.com/669867138" target="_blank" rel="noopener noreferrer">空间主页</a></dd></div>
       </dl>
     </section>
@@ -145,11 +168,15 @@
     <p>© <span id="year"></span> 萨姆萤光灯</p>
     <p class="footer-beian">
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">沪ICP备2026065773号-1</a>
+      <span class="beian-sep" aria-hidden="true">·</span>
+      <a class="beian-police" href="https://beian.mps.gov.cn/#/query/webSearch?code=31011502408756" target="_blank" rel="noopener noreferrer"><img src="assets/beian.png" alt="" width="16" height="16" />沪公网安备31011502408756号</a>
     </p>
   </footer>
 
 
   <script defer src="bg-realtime.js"></script>
+  <script defer src="auth.js"></script>
+  <script defer src="panel.js"></script>
   <script defer src="settings.js"></script>
 </body>
 </html>

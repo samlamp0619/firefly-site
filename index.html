@@ -104,6 +104,15 @@
         </li>
 
         <li class="nav-group">
+          <button type="button" class="nav-group-btn" aria-expanded="false">互动 <i aria-hidden="true"></i></button>
+          <ul class="nav-sub">
+            <li><a href="community.html">社区</a></li>
+            <li><a href="chat.html">在线对话</a></li>
+            <li><a href="#survey">歌曲投稿</a></li>
+          </ul>
+        </li>
+
+        <li class="nav-group">
           <button type="button" class="nav-group-btn" aria-expanded="false">更多 <i aria-hidden="true"></i></button>
           <ul class="nav-sub">
             <li><a href="#about">关于我</a></li>
@@ -164,8 +173,17 @@
           <article class="notice-card glass reveal">
             <div class="notice-icon">📥</div>
             <div class="notice-body">
-              <h3>翻唱投稿持续更新中</h3>
-              <p>新翻唱会陆续发在 B 站，排期见上面的发稿计划，具体以 B 站实际发布为准。</p>
+              <h3>歌曲投稿开放中</h3>
+              <p>欢迎在下方「歌曲投稿收集」提交～排期会更新到上面的发稿计划，具体以 B 站实际发布为准。</p>
+            </div>
+          </article>
+
+          <article class="notice-card glass reveal">
+            <div class="notice-icon">💬</div>
+            <div class="notice-body">
+              <h3>在线对话</h3>
+              <p>站内 bot 随时可以聊天。登录后每天 15 条，认证用户可以聊更多。</p>
+              <a class="btn btn-primary notice-btn" href="chat.html">去聊天 →</a>
             </div>
           </article>
         </div>
@@ -260,13 +278,17 @@
         <div class="works-panel glass reveal" id="works-panel">
           <div class="works-head">
             <div class="works-stats" id="works-stats">投稿列表载入中…</div>
+            <label class="works-search">
+              <span class="works-search-icon" aria-hidden="true">🔍</span>
+              <input type="search" id="works-search" placeholder="搜歌名…" autocomplete="off" aria-label="搜索投稿歌名" />
+            </label>
           </div>
 
           <div class="works-tabs" id="works-tabs" role="tablist" aria-label="投稿分类"></div>
 
           <div class="works-grid" id="works-grid"></div>
 
-          <p class="works-empty" id="works-empty" hidden>还没有投稿。</p>
+          <p class="works-empty" id="works-empty" hidden>没有找到匹配的投稿，换个关键词试试～</p>
 
           <div class="works-foot">
             <button type="button" class="btn btn-ghost works-more" id="works-more" hidden>加载更多</button>
@@ -283,7 +305,23 @@
     <section id="materials" class="section">
       <div class="container">
         <h2 class="section-title reveal">视频素材 <span class="deco">✦</span></h2>
+        <div class="material-tools" id="material-tools">
+          <div class="material-search">
+            <span class="material-search-icon" aria-hidden="true">⌕</span>
+            <input type="search" id="material-search" placeholder="搜曲名 / 标签 / 备注…"
+                   aria-label="搜索视频素材" autocomplete="off" />
+            <button type="button" id="material-search-clear" class="material-search-clear"
+                    aria-label="清空搜索" hidden>✕</button>
+          </div>
+          <span class="material-count" id="material-count" role="status"></span>
+        </div>
+        <div class="material-tagbar" id="material-tagbar" role="group" aria-label="按标签筛选" hidden></div>
         <div class="material-grid" id="material-grid"></div>
+        <nav class="material-pager" id="material-pager" aria-label="素材分页" hidden>
+          <button type="button" class="btn btn-ghost material-page-btn" id="material-prev">‹ 上页</button>
+          <span class="material-pageinfo" id="material-pageinfo"></span>
+          <button type="button" class="btn btn-ghost material-page-btn" id="material-next">下页 ›</button>
+        </nav>
       </div>
     </section>
 
@@ -298,6 +336,18 @@
           <a class="btn btn-bili" href="https://space.bilibili.com/669867138" target="_blank" rel="noopener">
             <span class="btn-bili-icon">📺</span>去 B 站关注
           </a>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============ 社区（主页只放预览，完整内容在 community.html） ============ -->
+    <section id="community" class="section">
+      <div class="container">
+        <h2 class="section-title reveal">社区 <span class="deco">✦</span></h2>
+
+        <div class="comm-card glass reveal">
+          <p class="comm-preview-tip">近期大家聊得最多的几条～</p>
+          <div class="comm-feed" id="comm-feed" data-preview="3"></div>
         </div>
       </div>
     </section>
@@ -327,14 +377,57 @@
         </div>
       </div>
     </section>
+    <!-- ============ 问卷 ============ -->
+    <section id="survey" class="section">
+      <div class="container">
+        <h2 class="section-title reveal">歌曲投稿收集 <span class="deco">✦</span></h2>
+        <div class="survey-box glass reveal">
+          <!-- 自建投稿表单：提交到 /api/submit，数据存在 EdgeOne Blob 里
+               （见 edge-functions/api/submit.js）。不再依赖问卷星。 -->
+          <form class="survey-form" id="survey-form" novalidate>
+            <div class="sf-field">
+              <label for="sf-song">歌曲名 <i>*</i></label>
+              <input id="sf-song" name="song" type="text" maxlength="60" required
+                     placeholder="  " autocomplete="off" />
+            </div>
+
+            <div class="sf-field">
+              <label for="sf-singer">原唱 <i>*</i></label>
+              <input id="sf-singer" name="singer" type="text" maxlength="60" required
+                     placeholder="  " autocomplete="off" />
+            </div>
+
+            <div class="sf-field">
+              <label for="sf-submitter">投稿人 <i>*</i></label>
+              <input id="sf-submitter" name="submitter" type="text" maxlength="40" required
+                     placeholder="你的昵称" autocomplete="off" />
+            </div>
+
+            <!-- 蜜罐：正常用户看不见这一栏，只有自动化脚本会填 -->
+            <div class="sf-hp" aria-hidden="true">
+              <label for="sf-website">网址</label>
+              <input id="sf-website" name="website" type="text" tabindex="-1" autocomplete="off" />
+            </div>
+
+            <label class="sf-agree">
+              <input type="checkbox" id="sf-agree" name="agree" required />
+              <span>我确认这条投稿同意用于 <b>AI 翻唱二创</b>，并在 B 站发布</span>
+            </label>
+
+            <button type="submit" class="btn btn-primary sf-submit" id="sf-submit">提交投稿</button>
+            <p class="sf-msg" id="sf-msg" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer class="site-footer">
     <p>© <span id="year"></span> 萨姆萤光灯</p>
     <p class="footer-beian">
       <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer">沪ICP备2026065773号-1</a>
-      <!-- 公安备案过了之后，在这里补一条：
-           <a href="https://beian.mps.gov.cn/#/query/webSearch?code=XXXXXXXXXXXXXX" target="_blank" rel="noopener noreferrer">沪公网安备XXXXXXXX号</a> -->
+      <span class="beian-sep" aria-hidden="true">·</span>
+      <a class="beian-police" href="https://beian.mps.gov.cn/#/query/webSearch?code=31011502408756" target="_blank" rel="noopener noreferrer"><img src="assets/beian.png" alt="" width="16" height="16" />沪公网安备31011502408756号</a>
     </p>
   </footer>
 
@@ -343,14 +436,25 @@
        详见 main.js「访客统计」一节。 -->
 
 
+  <!-- 左下角的账号徽标：未登录显示「登录」，登录后显示「SID 00001」。 -->
+  <button type="button" class="sid-badge" id="sid-badge" title="登录 / 我的账号">
+    <span class="sid-badge-label" id="sid-badge-label">登录</span>
+    <b class="sid-badge-value" id="sid-badge-value" hidden>000000</b>
+  </button>
+
   <!-- 全部用 defer：顺序仍然保证，但下载变成并行，不再互相排队。
        文件名里的哈希由 build.mjs 在 EdgeOne 构建时加上，
        这样没改动的文件能吃到一年的浏览器缓存。 -->
+  <script defer src="config.js"></script>
   <script defer src="bg-realtime.js"></script>
   <script defer src="videos.js"></script>
   <script defer src="projects.js"></script>
   <script defer src="materials.js"></script>
   <script defer src="schedule.js"></script>
+  <script defer src="survey.js"></script>
+  <script defer src="auth.js"></script>
+  <script defer src="panel.js"></script>
+  <script defer src="community.js"></script>
   <script defer src="main.js"></script>
 </body>
 </html>

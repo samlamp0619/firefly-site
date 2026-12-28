@@ -222,8 +222,8 @@ await bakeCounter();
 log("");
 log("[3/3] 给静态资源加内容哈希");
 const total = [];
-// 公开站点和管理员登录页；访客交互页不发布。
-for (const page of ["index.html", "404.html", "settings.html", "p-dsfdt3i28u.html"]) {
+// 站点页面（备案通过，互动页面已恢复）
+for (const page of ["index.html", "404.html", "exam.html", "community.html", "chat.html", "chat-preview.html", "profile.html", "settings.html", "p-dsfdt3i28u.html"]) {
   total.push(...processHtml(join(HERE, page)));
 }
 

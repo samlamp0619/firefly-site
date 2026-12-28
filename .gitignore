@@ -28,5 +28,8 @@ __pycache__/
 
 # 工具脚本跑完产生的临时文件
 **/__pycache__/
+# 本地预览的数据库（tools/dev-server.mjs 默认写这里）
+.dev-data/
+
 # AstrBot 能力探测的输出（含本地接口信息，不进仓库）
 **/astrbot-探测结果.txt

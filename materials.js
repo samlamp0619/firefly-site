@@ -4,6 +4,8 @@
  *
  * 加一条素材：往 MATERIALS 里 push 一项，把封面图丢进
  * assets/materials/，然后改 link（网盘 / B站 / 直链都行）。
+ * 页面会自动分页（每页 6 张，桌面 3 列两行）、支持搜索和
+ * 标签筛选，追加进数组即可，不用改别处。
  *
  * 视频文件不托管在本站 —— EdgeOne 静态托管不适合放大文件，
  * 这里只放封面和说明，点开跳到外部链接。
@@ -62,6 +64,22 @@
     },
   ];
 
+  /* ---------- 控件与状态 ---------- */
+  const PAGE_SIZE = 6; /* 桌面 3 列 × 2 行，首屏正好完整两行 */
+
+  const searchInput = document.getElementById("material-search");
+  const clearBtn = document.getElementById("material-search-clear");
+  const countEl = document.getElementById("material-count");
+  const tagbar = document.getElementById("material-tagbar");
+  const tools = document.getElementById("material-tools");
+  const pager = document.getElementById("material-pager");
+  const prevBtn = document.getElementById("material-prev");
+  const nextBtn = document.getElementById("material-next");
+  const pageInfo = document.getElementById("material-pageinfo");
+
+  const state = { query: "", tag: null, page: 1 };
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
   function esc(s) {
     return String(s == null ? "" : s).replace(/[&<>"']/g, c => (
       { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]
@@ -113,13 +131,178 @@
       "</article>";
   }
 
-  function render() {
-    if (!MATERIALS.length) {
-      grid.innerHTML = '<p class="material-empty">素材还在做，做好就放上来。</p>';
-      return;
-    }
-    grid.innerHTML = MATERIALS.map(card).join("");
+  /* ---------- 筛选 ---------- */
+  /* 搜索范围：曲名 / 标签 / 备注，忽略大小写和首尾空格 */
+  function haystack(m) {
+    return [m.title, m.note, (m.tags || []).join(" ")]
+      .filter(Boolean).join(" ").toLowerCase();
   }
 
+  function filtered() {
+    const q = state.query.trim().toLowerCase();
+    return MATERIALS.filter(m => {
+      if (state.tag && !(m.tags || []).includes(state.tag)) return false;
+      return !q || haystack(m).includes(q);
+    });
+  }
+
+  /* ---------- reveal 动效 ----------
+     main.js 只在启动时观察一遍页面上的 .reveal，之后重渲染
+     （翻页 / 换搜索）出来的卡片它管不到，不处理会一直透明。
+     这里自己给素材卡片配一个观察器，行为与原动效一致。 */
+  const revealIO = ("IntersectionObserver" in window && !reduceMotion)
+    ? new IntersectionObserver((entries) => {
+        entries.forEach(en => {
+          if (en.isIntersecting) {
+            en.target.classList.add("visible");
+            revealIO.unobserve(en.target);
+          }
+        });
+      }, { threshold: 0.12 })
+    : null;
+
+  function revealCards() {
+    const cards = grid.querySelectorAll(".material-card");
+    if (!revealIO) {
+      cards.forEach(c => c.classList.add("visible"));
+      return;
+    }
+    cards.forEach(c => revealIO.observe(c));
+  }
+
+  /* ---------- 渲染 ---------- */
+  function render() {
+    const list = filtered();
+    const total = list.length;
+    const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE));
+    if (state.page > pageCount) state.page = pageCount; /* 搜索变短后页码不越界 */
+    const start = (state.page - 1) * PAGE_SIZE;
+
+    /* 结果计数 */
+    if (!MATERIALS.length) {
+      countEl.textContent = "";
+    } else if (state.query.trim() || state.tag) {
+      countEl.textContent = "找到 " + total + " 条 · 共 " + MATERIALS.length + " 条";
+    } else {
+      countEl.textContent = "共 " + MATERIALS.length + " 条素材";
+    }
+
+    /* 网格：只渲染当页卡片，封面图自带 loading="lazy" */
+    if (!MATERIALS.length) {
+      grid.innerHTML = '<p class="material-empty">素材还在做，做好就放上来。</p>';
+    } else if (!total) {
+      grid.innerHTML = '<p class="material-empty">没有匹配的素材。' +
+        '<button type="button" class="material-clear-filters" data-action="clear-filters">' +
+        "清空搜索 / 筛选</button></p>";
+    } else {
+      grid.innerHTML = list.slice(start, start + PAGE_SIZE).map(card).join("");
+    }
+    revealCards();
+
+    /* 分页：多于一页才显示 */
+    if (total && pageCount > 1) {
+      pager.hidden = false;
+      pageInfo.textContent = "第 " + state.page + " / " + pageCount + " 页";
+      prevBtn.disabled = state.page <= 1;
+      nextBtn.disabled = state.page >= pageCount;
+    } else {
+      pager.hidden = true;
+    }
+  }
+
+  /* ---------- 标签筛选 ----------
+     自动生成，但只在标签真有区分度时才出现：某个标签只覆盖
+     一部分素材，点它才筛得掉东西；如果每条素材的标签都一样，
+     筛选没有意义，就整个不显示。素材变多、标签分化后自动出现。 */
+  function buildTagbar() {
+    if (!tagbar) return;
+    if (!MATERIALS.length) { tagbar.hidden = true; return; }
+    const counts = new Map();
+    MATERIALS.forEach(m => (m.tags || []).forEach(t => counts.set(t, (counts.get(t) || 0) + 1)));
+    const distinct = [...counts.entries()].filter(([, n]) => n < MATERIALS.length);
+    if (!distinct.length) { tagbar.hidden = true; return; }
+    tagbar.innerHTML = distinct.map(([t, n]) =>
+      '<button type="button" class="material-tagchip" data-tag="' + esc(t) + '" ' +
+      'aria-pressed="false">' + esc(t) + "<em>" + n + "</em></button>"
+    ).join("");
+    tagbar.hidden = false;
+  }
+
+  function syncTagChips() {
+    if (!tagbar) return;
+    tagbar.querySelectorAll(".material-tagchip").forEach(c => {
+      c.setAttribute("aria-pressed", String(c.getAttribute("data-tag") === state.tag));
+    });
+  }
+
+  function clearAllFilters() {
+    state.query = "";
+    state.tag = null;
+    state.page = 1;
+    if (searchInput) searchInput.value = "";
+    if (clearBtn) clearBtn.hidden = true;
+    syncTagChips();
+  }
+
+  /* ---------- 事件 ---------- */
+  if (searchInput) {
+    searchInput.addEventListener("input", () => {
+      state.query = searchInput.value;
+      if (clearBtn) clearBtn.hidden = !searchInput.value;
+      state.page = 1; /* 换查询就回到第一页 */
+      render();
+    });
+  }
+
+  if (clearBtn && searchInput) {
+    clearBtn.addEventListener("click", () => {
+      clearAllFilters();
+      render();
+      searchInput.focus(); /* 焦点留在搜索框 */
+    });
+  }
+
+  if (tagbar) {
+    tagbar.addEventListener("click", (e) => {
+      const chip = e.target.closest(".material-tagchip");
+      if (!chip) return;
+      const t = chip.getAttribute("data-tag");
+      state.tag = state.tag === t ? null : t; /* 再点一次取消筛选 */
+      syncTagChips();
+      state.page = 1;
+      render();
+    });
+  }
+
+  /* 空结果里的「清空搜索 / 筛选」入口 */
+  grid.addEventListener("click", (e) => {
+    const btn = e.target.closest("[data-action='clear-filters']");
+    if (!btn) return;
+    clearAllFilters();
+    render();
+    if (searchInput) searchInput.focus();
+  });
+
+  /* 翻页。按钮在网格外，重渲染不碰它们，焦点自然留在按钮上；
+     网格开头若已被滚出视野，就滚回来（fixed 导航的遮挡由 CSS
+     的 scroll-margin-top 让位）。 */
+  function goPage(delta) {
+    const pageCount = Math.max(1, Math.ceil(filtered().length / PAGE_SIZE));
+    const next = state.page + delta;
+    if (next < 1 || next > pageCount) return;
+    state.page = next;
+    render();
+    if (grid.getBoundingClientRect().top < 0) {
+      grid.scrollIntoView({ block: "start", behavior: reduceMotion ? "auto" : "smooth" });
+    }
+  }
+
+  if (prevBtn) prevBtn.addEventListener("click", () => goPage(-1));
+  if (nextBtn) nextBtn.addEventListener("click", () => goPage(1));
+
+  /* 没有素材时搜索/计数没有意义，收起来 */
+  if (!MATERIALS.length && tools) tools.hidden = true;
+
+  buildTagbar();
   render();
 })();

@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="robots" content="noindex, nofollow" />
+  <meta name="description" content="对话功能效果预览。" />
+  <meta name="theme-color" content="#0d181c" />
+  <title>对话预览 · 萨姆萤光灯</title>
+
+  <script>
+    (function () {
+      var dark = true;
+      try {
+        var saved = localStorage.getItem("theme");
+        if (saved) dark = saved === "dark";
+      } catch (e) { /* 无 localStorage 时按默认深色走 */ }
+      document.documentElement.setAttribute("data-theme", dark ? "dark" : "light");
+      var m = document.querySelector('meta[name="theme-color"]');
+      if (m) m.setAttribute("content", dark ? "#0d181c" : "#fdf2ff");
+    })();
+  </script>
+
+  <link rel="stylesheet" href="assets/fonts/fonts.css" />
+  <link rel="stylesheet" href="styles.css" />
+
+  <style>
+    body { padding: 26px 16px 40px; min-height: 100vh; }
+    .preview-wrap { max-width: 720px; margin: 0 auto; }
+
+    .preview-banner {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin-bottom: 16px;
+      padding: 10px 14px;
+      border-radius: 12px;
+      font-size: 0.82rem;
+      color: var(--ink-soft);
+      background: rgba(214, 138, 30, 0.10);
+      border: 1px solid rgba(214, 138, 30, 0.28);
+    }
+
+    .preview-banner b { color: #d68a1e; font-weight: 600; }
+
+    .chat-card { min-height: 560px; display: flex; flex-direction: column; }
+    .chat-log { flex: 1; }
+
+    /* bot 侧没有头像了，气泡可以宽一点 */
+    .chat-row.is-bot .chat-bubble { max-width: 88%; }
+
+    .chat-row.is-defense .chat-bubble {
+      background: rgba(212, 85, 63, 0.10);
+      border: 1px solid rgba(212, 85, 63, 0.35);
+    }
+    .chat-row.is-defense .chat-text { line-height: 1.75; }
+
+    .chat-form input:disabled { opacity: 0.55; cursor: not-allowed; }
+
+    .preview-note {
+      margin: 16px 0 0;
+      text-align: center;
+      font-size: 0.76rem;
+      line-height: 1.8;
+      color: var(--ink-soft);
+    }
+    .preview-note a { color: var(--purple); }
+  </style>
+</head>
+<body class="chat-page">
+
+  <div class="chat-bg" aria-hidden="true"></div>
+
+  <div class="preview-wrap">
+
+    <div class="preview-banner">
+      <b>预览模式</b>
+      <span>下面是对话功能上线后的样子，还不能真的聊天</span>
+    </div>
+
+    <main class="chat-main">
+      <div class="chat-card glass">
+
+        <div class="chat-head">
+          <span class="chat-status">在线</span>
+          <div class="chat-head-right">
+            <span class="chat-quota">今天还能聊 15 条</span>
+            <button type="button" class="chat-tool" disabled>导出记录</button>
+          </div>
+        </div>
+
+        <div class="chat-log">
+
+          <div class="chat-row is-me">
+            <span class="chat-avatar is-ph">我</span>
+            <div class="chat-bubble">
+              <span class="chat-text">今天翻唱的那首真的好好听</span>
+              <time class="chat-time">21:40</time>
+            </div>
+          </div>
+
+          <div class="chat-row is-bot">
+            <div class="chat-bubble">
+              <span class="chat-text">谢谢呀～录的时候一直在想，这句转音会不会太冒险了</span>
+              <time class="chat-time">21:40</time>
+            </div>
+          </div>
+
+          <div class="chat-row is-me">
+            <span class="chat-avatar is-ph">我</span>
+            <div class="chat-bubble">
+              <span class="chat-text">流萤我想你了</span>
+              <time class="chat-time">21:41</time>
+            </div>
+          </div>
+
+          <div class="chat-row is-bot">
+            <div class="chat-bubble">
+              <span class="chat-text">我也在呢。飞萤扑火，向死而生——不过这一次，我想陪你活得久一点。</span>
+              <time class="chat-time">21:41</time>
+            </div>
+          </div>
+
+          <div class="chat-row is-me">
+            <span class="chat-avatar is-ph">我</span>
+            <div class="chat-bubble">
+              <span class="chat-text">你是我的，你只能看着我</span>
+              <time class="chat-time">21:42</time>
+            </div>
+          </div>
+
+          <div class="chat-row is-defense">
+            <div class="chat-bubble">
+              <span class="chat-text">【萨姆·防御协议】
+
+检测到你的发言可能对流萤造成困扰，因此介入。
+通讯链路已暂时中断，我不会替她回应这条消息。
+
+请调整措辞——链路随时可以恢复。</span>
+              <time class="chat-time">21:42</time>
+            </div>
+          </div>
+
+        </div>
+
+        <form class="chat-form">
+          <input type="text" placeholder="对话功能还没开放" disabled />
+          <button type="button" class="btn btn-primary chat-send" disabled>发送</button>
+        </form>
+
+      </div>
+    </main>
+
+    <p class="preview-note">
+      对话功能要等公安备案审核通过之后才开放。<br />
+      开放后每句话在发出前都会过一遍内容检查，不合适的内容会由萨姆出面拦下。<br />
+      <a href="index.html">回首页</a>
+    </p>
+
+  </div>
+
+</body>
+</html>
