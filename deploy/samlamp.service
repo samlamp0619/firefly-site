@@ -36,5 +36,8 @@ Environment=SAMLAMP_UPLOADS=/srv/samlamp/uploads
 # 发帖照常，只是不做内容判断。
 EnvironmentFile=-/etc/samlamp/ai.env
 
+# Private game playtest gate; keep the passcode out of the repository.
+EnvironmentFile=-/etc/samlamp/game.env
+
 [Install]
 WantedBy=multi-user.target

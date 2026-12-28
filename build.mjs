@@ -19,7 +19,7 @@
  */
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -59,7 +59,11 @@ function processHtml(file) {
     log(`  [跳过] ${basename(file)} 不存在`);
     return [];
   }
-  const before = readFileSync(file, "utf8");
+  // Builds are repeatable: strip a previous content hash from local JS/CSS
+  // references before collecting assets, otherwise a later build would skip
+  // the page and keep pointing at stale files after the source changed.
+  let before = readFileSync(file, "utf8");
+  before = before.replace(/([^\s"'=]+)\.[0-9a-f]{8}(\.(?:js|css))(?=["'])/gi, "$1$2");
   const assets = collectAssets(before);
   if (!assets.length) {
     log(`  [跳过] ${basename(file)} 没有需要处理的本地资源`);
@@ -99,6 +103,61 @@ function processHtml(file) {
   log(`  [OK] ${basename(file)}：改写 ${pairs.length} 个资源引用`);
   for (const [o, n] of pairs) log(`         ${o}  ->  ${n}`);
   return pairs;
+}
+
+function listFiles(root, relative = "") {
+  const dir = join(root, relative);
+  if (!existsSync(dir)) return [];
+  const out = [];
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const next = relative ? join(relative, entry.name) : entry.name;
+    if (entry.isDirectory()) out.push(...listFiles(root, next));
+    else out.push(next.replaceAll("\\", "/"));
+  }
+  return out;
+}
+
+function syncGameServiceWorker() {
+  const swPath = join(HERE, "game-sw.js");
+  const pagePath = join(HERE, "game.html");
+  if (!existsSync(swPath) || !existsSync(pagePath)) return;
+
+  const page = readFileSync(pagePath, "utf8");
+  // collectAssets intentionally ignores already-hashed names for the normal
+  // HTML rewrite pass.  The Service Worker needs the final hashed names, so
+  // collect them independently here.
+  const pageAssets = [];
+  const pageAssetRe = /(?:src|href)\s*=\s*["']([^"'#?]+)["']/gi;
+  let pageAssetMatch;
+  while ((pageAssetMatch = pageAssetRe.exec(page))) {
+    const rel = pageAssetMatch[1].replace(/^\.\//, "");
+    if (!/\.(?:js|css)$/i.test(rel) || /^(?:[a-z]+:)?\/\//i.test(rel) || rel.startsWith("data:")) continue;
+    pageAssets.push(`./${rel}`);
+  }
+  const gameFiles = listFiles(join(HERE, "assets", "game"))
+    .filter(p => !/^music\//i.test(p) && p !== ".gitignore")
+    .map(p => `./assets/game/${p}`);
+  const vendorFiles = listFiles(join(HERE, "assets", "vendor"))
+    .filter(p => /\.(?:js|wasm)$/i.test(p))
+    .map(p => `./assets/vendor/${p}`);
+  const core = [...new Set([
+    "./game.html",
+    "./game-sw.js",
+    ...pageAssets,
+    ...vendorFiles,
+    ...gameFiles,
+  ])].sort();
+
+  const signature = core.map(rel => {
+    const abs = join(HERE, rel.slice(2));
+    return existsSync(abs) ? `${rel}:${sha8(readFileSync(abs))}` : rel;
+  }).join("|");
+  const cacheName = `samlamp-night-game-${sha8(Buffer.from(signature))}`;
+  let sw = readFileSync(swPath, "utf8");
+  sw = sw.replace(/const CACHE = ['"][^'"]+['"];/, `const CACHE = '${cacheName}';`);
+  sw = sw.replace(/const CORE = \[[\s\S]*?\];/, `const CORE = ${JSON.stringify(core, null, 2)};`);
+  writeFileSync(swPath, sw, "utf8");
+  log(`  [OK] game-sw.js：缓存 ${core.length} 个游戏资源，版本 ${cacheName}`);
 }
 
 // ---------- 1. 同步 B 站投稿（尽力而为） ----------
@@ -223,9 +282,11 @@ log("");
 log("[3/3] 给静态资源加内容哈希");
 const total = [];
 // 站点页面（备案通过，互动页面已恢复）
-for (const page of ["index.html", "404.html", "exam.html", "community.html", "chat.html", "chat-preview.html", "profile.html", "settings.html", "p-dsfdt3i28u.html"]) {
+for (const page of ["index.html", "404.html", "exam.html", "community.html", "chat.html", "chat-preview.html", "profile.html", "settings.html", "p-dsfdt3i28u.html", "game.html"]) {
   total.push(...processHtml(join(HERE, page)));
 }
+
+syncGameServiceWorker();
 
 log("");
 log("=".repeat(52));

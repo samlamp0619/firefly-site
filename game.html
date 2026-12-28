@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="robots" content="noindex,nofollow">
+  <meta name="theme-color" content="#0b0b18">
+  <title>星间夜谈 · 夜航酒馆</title>
+  <link rel="icon" href="assets/game/spark.webp">
+  <link rel="stylesheet" href="game.css">
+  <script type="module" src="game.js"></script>
+</head>
+<body data-phase="gate">
+  <main>
+    <div id="world"></div><div class="edges"></div>
+    <section id="access-gate" aria-labelledby="gate-title">
+      <div class="gate-card">
+        <div class="kicker">SAMLAMP　 /　 PRIVATE PLAYTEST</div>
+        <h1 id="gate-title">体验席入场</h1>
+        <p id="gate-message">正在确认登录状态…</p>
+        <a id="gate-login" class="primary" href="profile.html?next=game.html" hidden>登录 Samlamp 账号　↗</a>
+        <form id="gate-form" hidden>
+          <label for="gate-key">体验密钥</label>
+          <input id="gate-key" name="key" type="password" autocomplete="current-password" maxlength="128" required>
+          <button class="primary" id="gate-submit" type="submit">验证并进入　↗</button>
+        </form>
+        <small>仅限受邀体验者。请勿转发体验密钥。</small>
+      </div>
+    </section>
+    <header>
+      <div id="brand"><i class="seal"></i><div><b id="zone">夜航酒馆</b><small id="zone-sub">THE NIGHT EXPRESS</small></div></div>
+      <div class="tools">
+        <button id="music" class="round" title="背景音乐" aria-label="背景音乐" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 8l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.2"/><ellipse cx="18" cy="16" rx="3" ry="2.2"/><path class="mute" d="M3 3l18 18"/></svg></button>
+        <button id="sound" class="round" title="提示音" aria-label="提示音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14"/><path class="mute" d="M3 3l18 18"/></svg></button>
+        <button id="menu" class="round" aria-label="手册与设置" title="手册与设置 · M"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg></button>
+      </div>
+    </header>
+    <section id="intro">
+      <div class="story"><div class="kicker">SAMLAMP　 /　 THE LAST EMBER</div>
+        <h1>星间夜谈</h1><div class="ornament"><span>✦</span></div>
+        <p>「再拿一杯，你就能打出那张牌了。」<br>窗外传来汽笛声。流萤笑着把杯子推向你。</p>
+        <button class="primary" id="quick"><span>入座对决</span><b>↗</b></button>
+        <button class="link" id="enter-button">探索酒馆 <span>›</span></button>
+      </div>
+      <footer><span class="wide">W A S D　移动　 ·　鼠标环视　 ·　E　交互</span><span class="narrow">左侧摇杆移动　·　右侧拖动环视</span><span>✧　第一人称探索</span></footer>
+    </section>
+    <section id="explore" hidden>
+      <div id="task"><b>前往吧台，和流萤交谈</b><button id="journal">夜航纪念物　<span id="found">0 / 3</span>　›</button></div>
+      <div class="reticle"></div>
+      <button id="action" hidden><kbd>E</kbd><span id="action-text"></span><i>›</i></button>
+      <div id="touch-controls" hidden><div id="move-stick"><i id="knob"></i></div><span>拖动环视</span></div>
+      <div class="footnote wide"><span><kbd>WASD</kbd> 移动　 <kbd>Shift</kbd> 加速　 <kbd>Esc</kbd> 释放鼠标　 <kbd>M</kbd> 手册</span></div>
+    </section>
+    <section id="table" hidden>
+      <div id="route"><div id="number"></div><div id="step"></div></div>
+      <button id="book" aria-label="本局记录与牌谱">✧　牌谱 / 记录</button>
+      <article class="stats" id="player"></article><article class="stats" id="firefly"></article>
+      <div id="bubble"></div>
+      <div id="targets"></div>
+      <div id="tray">
+        <div id="duel-help" role="status"></div>
+        <div id="controls"></div>
+        <div id="hand"></div>
+      </div>
+      <button id="skip" hidden>跳过指引</button>
+      <div id="burst" aria-hidden="true"></div>
+    </section>
+    <section id="conversation" hidden>
+      <div class="talk"><div class="speaker">流萤 <small id="tag"></small></div>
+        <p id="words"></p><div id="effect"></div>
+      </div><div id="choices"></div>
+    </section>
+    <section id="ending" hidden><div class="end-panel">
+      <div class="kicker" id="end-id"></div>
+      <h2 id="end-title"></h2><div class="ornament"><span>✦</span></div>
+      <p id="end-copy"></p><div id="result"></div>
+      <button class="primary" id="again">再来一局 <b>↻</b></button>
+      <button class="link" id="leave">返回酒馆 <span>›</span></button><button id="next" hidden></button>
+    </div></section>
+    <div id="toast" role="status"></div>
+    <dialog id="panel">
+      <button class="round" id="close" aria-label="关闭">×</button>
+      <div class="kicker">NIGHT EXPRESS　 /　 LOGBOOK</div>
+      <h2 id="heading"></h2><div id="content"></div>
+      <div class="actions" id="options"></div>
+    </dialog>
+    <div id="loading" hidden><span class="seal"></span><div id="progress">正在点亮酒馆的灯…</div></div>
+  </main>
+</body>
+</html>
