@@ -50,6 +50,10 @@ samlamp.top, www.samlamp.top {
 	@hashed path_regexp hash \.[0-9a-f]{8}\.(js|css)$
 	header @hashed Cache-Control "public, max-age=31536000, immutable"
 
+	# Game art, models and soundtrack are static; keep them in browser cache between visits.
+	@gameAssets path /assets/game/* /assets/vendor/*
+	header @gameAssets Cache-Control "public, max-age=86400"
+
 	header /api/* Cache-Control "no-store"
 
 	# HTML 每次回源确认，改版立刻生效
