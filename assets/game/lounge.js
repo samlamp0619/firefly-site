@@ -8,6 +8,21 @@ export const objects = [
   {id:'letter', title:'翻开明信片', x:3.86, z:3.08, y:.85, reach:2.08, area:'东南 · 窗边茶座'}
 ];
 
+// Keep seats separate from one-time collectibles. An approach point at the
+// centre of a booth works from either aisle; the eye point is on its cushion.
+const booths=[{x:3.86,z:3.08,angle:-.76,side:1},{x:-3.67,z:3.13,angle:.74,side:-1}];
+const stools=[-2.23,-1.24,1.24,2.23];
+export const seats=[
+ ...booths.map(({x,z,side})=>({
+  id:side>0?'east':'west',title:'坐下 · 窗边沙发',x,z,reach:2.44,
+  eye:[x+side*.83,1.19,z+.38],yaw:side*.87,pitch:-.17,booth:true
+ })),
+ ...stools.map(x=>({
+  id:'stool'+x,title:'坐下 · 吧台高凳',x,z:-.852,reach:1.65,
+  eye:[x,1.325,-.852],yaw:Math.atan2(x,1.82),pitch:-.075
+ }))
+];
+
 export async function lounge(scene) {
   const tex={}, loader=new T.TextureLoader();
   await Promise.all(['night','panel','label','mosaic','walnut','dial','glow','spark','stone','lantern','filigree','distant'].map(async id=>{
@@ -262,7 +277,7 @@ export async function lounge(scene) {
     lamp(room,s*.71,1.082,-2.004,.448);
     shade(room,s*.71,1.084,-1.997,.82,.78,0xffa243,.52);
     for(let i=0;i<3;i++)bottle(room,s*(1.14+i*.168),1.083,-2.06+.075*(i%2),.385+.084*Math.sin(i*4),colors[i+1],i+1);
-    for(const x of [1.24,2.23]){
+    for(const x of stools.filter(x=>x>0)){
       const g=group(x*s,0,-.852);
       cyl(g,0,.057,0,.195,.266,.09,ink);cyl(g,0,.382,0,.035,.068,.67,brass);
       ring(g,0,.29,0,.18,.014,gold).rotation.x=half;
@@ -297,6 +312,11 @@ export async function lounge(scene) {
       ball(g,s*1.081,.93,c*1.081,.019,lightGold);
       box(g,s,.317,c,.241,.377,.61,wood).rotation.y=a;
       box(g,s,.508,c,.25,.132,.61,velvet).rotation.y=a;
+      // Rounded cushion lip, welt and brass-stud seam, batched with the room.
+      ball(g,s*.848,.563,c*.848,.17,velvet).scale.set(.96,.28,.96);
+      const edge=group(.71*s,.531,.71*c,a,g);
+      rod(edge,[-.092,0,0],[.092,0,0],.007,gold);
+      ball(g,s*1.058,.747,c*1.058,.012,brass);
     }
     for(let j=0;j<=10;j++){
       const a=angle+PI*.43+PI*1.14*j/10;
@@ -310,8 +330,7 @@ export async function lounge(scene) {
     block(x,z,1.02,1.02);
     return g;
   }
-  const table=booth(3.86,3.08,-.76);
-  booth(-3.67,3.13,.74);
+  const [table]=booths.map(({x,z,angle})=>booth(x,z,angle));
   const card=group(.074,.832,.174,.25,table);
   box(card,0,0,0,.34,.015,.221,0xffe5bd);box(card,0,.012,0,.33,.005,.002,brass);
   cyl(card,0,.024,0,.039,.039,.019,0x9f2646);
@@ -492,8 +511,8 @@ function makeCups(scene,tex){
     const profile=[[.008,.099],[.03,.105],[.049,.112],[.063,.12],[.076,.132],[.084,.149],[.089,.168],[.091,.188],[.09,.21],[.085,.233],[.083,.25],[.084,.263]];
     const shell=lathe(profile,crystal(false,uniforms));shell.renderOrder=3;
     const pattern=lathe(profile.map(([r,y])=>[r+.0004,y]),trim);pattern.renderOrder=4;
-    lathe([[0,.108],[.03,.111],[.046,.118],[.06,.126],[.071,.136],[.08,.154],[.085,.17],[.087,.19],[.085,.214],[.082,.217],[.078,.216],[.069,.215],[0,.215]],crystal(true,uniforms));
-    for(const [r,y,w,m] of [[.084,.263,.002,gold],[.083,.265,.00087,bright],[.083,.252,.001,gold],[.046,.112,.002,gold],[.063,.12,.0014,gold],[.061,.013,.0016,bright],[.013,.037,.002,gold],[.014,.079,.002,gold],[.017,.099,.0026,bright],[.084,.216,.001,bright]])band(r,y,w,m);
+    const liquid=lathe([[0,.108],[.03,.111],[.046,.118],[.06,.126],[.071,.136],[.08,.154],[.085,.17],[.087,.19],[.085,.214],[.082,.217],[.078,.216],[.069,.215],[0,.215]],crystal(true,uniforms));
+    for(const [r,y,w,m] of [[.084,.263,.002,gold],[.083,.265,.00087,bright],[.083,.252,.001,gold],[.046,.112,.002,gold],[.063,.12,.0014,gold],[.061,.013,.0016,bright],[.013,.037,.002,gold],[.014,.079,.002,gold],[.017,.099,.0026,bright]])band(r,y,w,m);
     function sprite(map,x,y,z,size,color=0xffffff){
       const a=new T.Sprite(new T.SpriteMaterial({map,color,depthWrite:false,blending:T.AdditiveBlending}));
       a.scale.setScalar(size);a.position.set(x,y,z);a.renderOrder=5;body.add(a);return a;
@@ -506,7 +525,22 @@ function makeCups(scene,tex){
       const b=add(new T.SphereGeometry(.0016+j%4*.0007,7,5),j%3?bright:enamel);
       b.position.x=Math.sin(j*4.14)*.066;bubbles.push(b);
     }
-    let chosen=false,hover=false;
+    const meniscus=band(.082,.216,.001,bright);
+    let chosen=false,hover=false,level=1;
+    // Pivot the shrinking volume at the bottom of the bowl, not at the
+    // foot. Its radius follows the taper, including the bright surface rim.
+    function fill(value){
+      const v=T.MathUtils.clamp(value,0,1);
+      if(level===v)return;
+      level=v;
+      const radius=Math.sqrt(v*(2-v));
+      liquid.scale.set(radius,v,radius);
+      liquid.position.y=.108*(1-v);
+      meniscus.scale.setScalar(radius);
+      meniscus.position.y=.108+.108*v;
+      liquid.visible=meniscus.visible=glint.visible=sparkle.visible=low.visible=v>.008;
+      bubbles.forEach((b,j)=>b.visible=v>.15&&j<Math.max(0,Math.ceil(14*v)));
+    }
     function reveal(color,select=false){
       chosen=select;uniforms.hue.value.set(color||0x684cbe);
       glint.material.color.set(color||0x8173f2);
@@ -516,21 +550,24 @@ function makeCups(scene,tex){
     reveal(null);
     function update(t){
       uniforms.time.value=t;
-      bubbles.forEach((b,j)=>{
+      if(level>.15)bubbles.forEach((b,j)=>{
+        if(!b.visible)return;
         const f=(t*(.38+.073*(j%4))+j/14)%1;
-        b.position.y=.139+f*.075;b.position.z=Math.sqrt(.087**2-b.position.x**2)-Math.max(0,.18-b.position.y)*.37;
+        b.position.y=.108+(.031+f*.075)*level;
+        b.position.x=Math.sin(j*4.14)*.066*Math.sqrt(level);
+        b.position.z=Math.sqrt(.087**2*level-b.position.x**2)-Math.max(0,.18-b.position.y)*.37*level;
         b.scale.setScalar(Math.sin(f*Math.PI)*.88);
       });
       sparkle.material.opacity=.54+.4*Math.cos(t*3+i*4);
       low.material.opacity=.51+.41*Math.sin(t*4.7+i);
-      glint.material.opacity=hover||chosen?.75:.31;
+      glint.material.opacity=level*((hover||chosen)?.75:.31);
       coaster.rotation.z=.12*t*(i===1?-1:1);
-      body.position.y=body.userData.raise||((hover||chosen)?.021+.004*Math.sin(4*t):0);
+      body.position.y=body.userData.raise||(hover?.015+.003*Math.sin(4*t):0);
     }
     function move(x=0,y=0,z=0,tilt=0,roll=0){
       const s=root.scale.x;body.position.set(x/s,y/s,z/s);body.userData.raise=y/s;
       body.rotation.set(tilt,0,roll);
     }
-    return {root,reveal,update,move,hover:v=>{hover=v}};
+    return {root,reveal,update,move,fill,get level(){return level},hover:v=>{hover=v}};
   });
 }

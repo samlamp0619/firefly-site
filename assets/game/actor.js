@@ -7,8 +7,8 @@ export async function loadActor(scene) {
   const turns = await loader.loadAsync(new URL('frames/turns.webp',import.meta.url).href);
   turns.colorSpace = T.SRGBColorSpace;
   turns.repeat.set(.25,.25);
-  const poses = ['idle','happy','shy','focus','toast','wink','alert'];
-  const [patches,...images] = await Promise.all(['faces',...poses].map(async name=>{
+  const poses = ['idle','happy','shy','focus','wink','alert'];
+  const [patches,sipMap,...images] = await Promise.all(['speech','sip',...poses.slice(0,5),'surprise'].map(async name=>{
     const map=await loader.loadAsync(new URL('frames/'+name+'.webp', import.meta.url).href);
     map.colorSpace=T.SRGBColorSpace;
     return map;
@@ -24,55 +24,69 @@ export async function loadActor(scene) {
     new T.MeshBasicMaterial({map:images[0],toneMapped:false,alphaTest:.35,alphaToCoverage:true}));
   bust.position.y=1.32;
   root.add(bust);
-  // The eyes and mouth share a GPU atlas. Blinking changes UVs, not
-  // the whole portrait, even on a high-DPI mobile screen.
-  function patch(x,y,w,h){
-    const map=patches.clone();
-    map.repeat.set(w/1152,h/1024);
-    const unit=.88/1024;
+  // Masks are rendered from the same pose as the portrait, including
+  // each tilted jaw. Swap atlas windows, never allocate textures mid-line.
+  sipMap.repeat.set(1/3,1/2);
+  function patch(x,y,w,h,dy){
+    const map=patches.clone(),unit=.88/1024;
+    // Keep mip sampling from bleeding the next pose into the forehead.
+    map.minFilter=T.LinearFilter;map.generateMipmaps=false;
+    map.repeat.set((w-1)/640,(h-1)/1248);
     const layer=new T.Mesh(new T.PlaneGeometry(unit*w,unit*h),
-      new T.MeshBasicMaterial({map,toneMapped:false,alphaTest:.45}));
-    layer.position.set((x+w/2-512)*unit,(512-y-h/2)*unit,.0002);
+      new T.MeshBasicMaterial({map,toneMapped:false,alphaTest:.45,depthTest:true}));
+    layer.position.set((x+w/2-512)*unit,(512-y-h/2)*unit,.0005);
+    layer.renderOrder=1;
     bust.add(layer);
-    return (column,row,show)=>{
-      layer.visible=show;
-      map.offset.set((384*column+x-320)/1152,1-(row*256+y-144+h)/1024);
+    return (column,row)=>{
+      layer.visible=column>=0;
+      if(layer.visible)map.offset.set((column*w+.5)/640,1-(row*208+dy+h-.5)/1248);
     };
   }
-  const eyes=patch(396,186,232,94),lips=patch(402,280,224,88);
-  let speech=0,pose='idle',poseAge=0,blink=2.4;
-  function act(expression='idle',length=0) {
+  const eyes=patch(384,163,256,112,0),lips=patch(432,272,160,96,112);
+  let speech=0,pose='idle',age=0,blink=2.4,syllables=[],pace=.16,sip=-1;
+  function act(expression='idle',length=0,line=''){
     pose=expression;
-    speech=length;
-    poseAge=0;
+    syllables=Array.from(line.trim());
+    speech=syllables.length?T.MathUtils.clamp(syllables.length*.17,.65,length||3.8):0;
+    pace=speech/(syllables.length||1);
+    age=0;sip=-1;
+  }
+  // Quiet breaks at punctuation. Closed -> narrow -> vowel -> narrow.
+  // This follows displayed text, not a voice track.
+  function mouth(){
+    if(age>=speech)return -1;
+    const i=Math.floor(age/pace),ch=syllables[i],f=age/pace-i;
+    if(!ch||/[，。！？、…；：？「」　]/.test(ch)||f>.93)return -1;
+    if(f<.18||f>.71)return 0;
+    if('哦我不说杯火过你路'.includes(ch))return 2;
+    if('一起来里心的呢星'.includes(ch))return 3;
+    return [1,0,2,1,3][ch.codePointAt(0)%5];
   }
   function update(camera,t,dt,seated) {
-    speech=Math.max(0,speech-dt);
-    poseAge+=dt;
-    blink-=dt;
+    age+=dt;blink-=dt;
     if(blink<-.22)blink=2.8+1.05*Math.sin(t*1.4);
     const angle=Math.atan2(camera.position.x-root.position.x,camera.position.z-root.position.z);
-    const sip=pose==='toast'?Math.sin(Math.PI*Math.min(1,poseAge/1.02)):0;
-    root.rotation.y=angle-.014*sip;
-    root.position.y=.002+.012*sip;
-    root.scale.y=1+.002*Math.sin(2.08*t)+.004*sip;
+    root.rotation.y=angle;
+    root.scale.y=1+.002*Math.sin(2.08*t);
     const dir=(Math.round(angle*8/Math.PI)+16)%16;
     turns.offset.set((dir%4)*.25,.75-Math.floor(dir/4)*.25);
-    // The plane is in world space; the counter, pillars and glassware write
-    // depth in front of it. Do not expose the lower edge of a cropped still.
     bust.visible=seated;
     sheet.visible=!seated;
-    if (!seated) return;
-    const eye=blink>0?0:blink>-.045||blink<-.168?2:1;
-    const mouth=speech>0 && Math.sin(t*26)+Math.sin(t*11)>.0;
-    const row=poses.indexOf(pose);
-    bust.material.map=images[row];
-    eyes(eye,row,row<4&&eye>0);
-    lips(0,row,row<4&&mouth);
-    bust.rotation.z=.008*Math.sin(t*1.43)+.009*Math.min(1,speech)*Math.sin(t*4.2)-.055*sip;
-    bust.position.z=.058*sip;
-    bust.position.x=.005*Math.cos(t*.92)-.012*sip;
-    bust.position.y=1.32+.002*Math.min(1,speech)*Math.sin(t*7)+.033*sip;
+    if(!seated)return;
+    const row=Math.max(0,poses.indexOf(pose)),drinking=sip>=0;
+    if(drinking){
+      const frame=Math.round(sip*4);
+      sipMap.offset.set(frame%3/3,frame>=3?0:.5);
+      bust.material.map=sipMap;
+    }else bust.material.map=images[row];
+    const eye=blink>0?-1:blink>-.045||blink<-.168?0:1;
+    eyes(drinking||pose==='wink'?-1:eye,row);
+    lips(drinking?-1:mouth(),row);
+    const talk=Math.min(1,Math.max(0,speech-age)*5);
+    bust.rotation.z=.008*Math.sin(t*1.43)+.008*talk*Math.sin(t*4.2);
+    bust.position.z=drinking?.04*sip:0;
+    bust.position.x=.005*Math.cos(t*.92);
+    bust.position.y=1.32+.003*talk*Math.sin(t*7);
   }
-  return {root,update,act};
+  return {root,update,act,drink:value=>{sip=value}};
 }

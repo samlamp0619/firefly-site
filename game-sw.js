@@ -1,42 +1,6 @@
-const CACHE = 'samlamp-night-game-dec60189';
-const CORE = [
-  "./assets/game/actor.js",
-  "./assets/game/dial.webp",
-  "./assets/game/distant.webp",
-  "./assets/game/filigree.webp",
-  "./assets/game/firefly-dream.jpg",
-  "./assets/game/frames/alert.webp",
-  "./assets/game/frames/faces.webp",
-  "./assets/game/frames/focus.webp",
-  "./assets/game/frames/happy.webp",
-  "./assets/game/frames/idle.webp",
-  "./assets/game/frames/shy.webp",
-  "./assets/game/frames/toast.webp",
-  "./assets/game/frames/turns.webp",
-  "./assets/game/frames/wink.webp",
-  "./assets/game/glow.webp",
-  "./assets/game/host.js",
-  "./assets/game/label.webp",
-  "./assets/game/lantern.webp",
-  "./assets/game/lounge.js",
-  "./assets/game/mosaic.webp",
-  "./assets/game/night.webp",
-  "./assets/game/nightfall.glb",
-  "./assets/game/panel.webp",
-  "./assets/game/spark.webp",
-  "./assets/game/stone.webp",
-  "./assets/game/tasting.js",
-  "./assets/game/walnut.webp",
-  "./assets/vendor/BufferGeometryUtils.js",
-  "./assets/vendor/GLTFLoader.js",
-  "./assets/vendor/SkeletonUtils.js",
-  "./assets/vendor/three.core.js",
-  "./assets/vendor/three.module.js",
-  "./game-sw.js",
-  "./game.63862d08.js",
-  "./game.e47acd80.css",
-  "./game.html"
-];
+// build.mjs fills this manifest with the current, versioned game assets.
+const CACHE = 'samlamp-night-game-source';
+const CORE = [];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(CORE)).then(() => self.skipWaiting()));
@@ -44,29 +8,31 @@ self.addEventListener('install', event => {
 
 self.addEventListener('activate', event => {
   event.waitUntil(
-    caches.keys().then(keys => Promise.all(keys.filter(key => key !== CACHE).map(key => caches.delete(key))))
+    caches.keys().then(keys => Promise.all(keys
+      .filter(key => key.startsWith('samlamp-night-game-') && key !== CACHE)
+      .map(key => caches.delete(key))))
       .then(() => self.clients.claim())
   );
 });
 
+const manifest = new Set(CORE.map(path => new URL(path, self.location.href).href));
 self.addEventListener('fetch', event => {
-  const url = new URL(event.request.url);
-  if (url.origin !== self.location.origin) return;
-  if (event.request.method !== 'GET') return;
-
-  const gameAsset = url.pathname.includes('/game') || url.pathname.includes('/assets/game/') || url.pathname.includes('/assets/vendor/');
-  if (!gameAsset) return;
-
-  event.respondWith(
-    caches.match(event.request).then(cached => {
-      if (cached) return cached;
-      return fetch(event.request).then(response => {
-        if (response.ok) {
-          const copy = response.clone();
-          caches.open(CACHE).then(cache => cache.put(event.request, copy));
-        }
-        return response;
-      });
-    })
-  );
+  const request = event.request;
+  const url = new URL(request.url);
+  if (request.method !== 'GET' || url.origin !== self.location.origin) return;
+  // Never cache the access page, validation endpoints or unrelated site requests.
+  const music = url.pathname.startsWith('/assets/game/music/');
+  if (!manifest.has(url.href) && !music) return;
+  event.respondWith((async () => {
+    const cache = await caches.open(CACHE);
+    const hit = await cache.match(request);
+    if (hit) return hit;
+    const response = await fetch(request);
+    // A media seek usually returns 206, which Cache.put must not receive.
+    if (music && response.status === 200 && !request.headers.has('range')) {
+      const copy = response.clone();
+      cache.put(request, copy).catch(() => {});
+    }
+    return response;
+  })());
 });

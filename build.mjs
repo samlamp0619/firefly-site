@@ -77,7 +77,15 @@ function processHtml(file) {
       log(`  [警告] 找不到 ${rel}，保持原样`);
       continue;
     }
-    const buf = readFileSync(abs);
+    let buf = readFileSync(abs);
+    // Game submodules have a one-day HTTP cache. Version their import URLs
+    // as well as the entry point, so the scene and rules update together.
+    if (rel === "game.js") {
+      buf = Buffer.from(buf.toString("utf8").replace(
+        /from '(\.\/assets\/game\/[a-z]+\.js)'/g,
+        (_, path) => "from '" + path + "?v=" + sha8(readFileSync(join(HERE, path))) + "'"
+      ));
+    }
     const base = basename(rel);
     const dot = base.lastIndexOf(".");
     const newBase = `${base.slice(0, dot)}.${sha8(buf)}${base.slice(dot)}`;
@@ -134,22 +142,24 @@ function syncGameServiceWorker() {
     if (!/\.(?:js|css)$/i.test(rel) || /^(?:[a-z]+:)?\/\//i.test(rel) || rel.startsWith("data:")) continue;
     pageAssets.push(`./${rel}`);
   }
+  const entry = pageAssets.find(p => p.endsWith(".js"));
+  const imports = entry ? [...readFileSync(join(HERE, entry), "utf8")
+    .matchAll(/from '(\.\/assets\/game\/[a-z]+\.js(?:\?v=[a-f0-9]+)?)'/g)].map(m => m[1]) : [];
   const gameFiles = listFiles(join(HERE, "assets", "game"))
-    .filter(p => !/^music\//i.test(p) && p !== ".gitignore")
+    .filter(p => p.endsWith(".webp") && !/^frames\/(alert|faces|toast)\.webp$/.test(p))
     .map(p => `./assets/game/${p}`);
   const vendorFiles = listFiles(join(HERE, "assets", "vendor"))
-    .filter(p => /\.(?:js|wasm)$/i.test(p))
+    .filter(p => ["BufferGeometryUtils.js", "three.module.js", "three.core.js"].includes(p))
     .map(p => `./assets/vendor/${p}`);
   const core = [...new Set([
-    "./game.html",
-    "./game-sw.js",
+    ...imports,
     ...pageAssets,
     ...vendorFiles,
     ...gameFiles,
   ])].sort();
 
   const signature = core.map(rel => {
-    const abs = join(HERE, rel.slice(2));
+    const abs = join(HERE, rel.slice(2).split("?")[0]);
     return existsSync(abs) ? `${rel}:${sha8(readFileSync(abs))}` : rel;
   }).join("|");
   const cacheName = `samlamp-night-game-${sha8(Buffer.from(signature))}`;
@@ -158,6 +168,13 @@ function syncGameServiceWorker() {
   sw = sw.replace(/const CORE = \[[\s\S]*?\];/, `const CORE = ${JSON.stringify(core, null, 2)};`);
   writeFileSync(swPath, sw, "utf8");
   log(`  [OK] game-sw.js：缓存 ${core.length} 个游戏资源，版本 ${cacheName}`);
+}
+
+// For a game-only release, leave other generated pages and the server alone.
+if (process.argv.includes("--game-only")) {
+  processHtml(join(HERE, "game.html"));
+  syncGameServiceWorker();
+  process.exit(0);
 }
 
 // ---------- 1. 同步 B 站投稿（尽力而为） ----------

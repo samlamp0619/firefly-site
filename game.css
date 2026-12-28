@@ -362,3 +362,57 @@ body[data-step=offer] #tray,body[data-step=result] #tray,body[data-step=crossing
 @media (max-height:760px) and (min-aspect-ratio:1/1){body[data-phase=table] header{padding-top:10px}}
 @media (max-width:810px) and (min-aspect-ratio:1/1){#table .card small{font-size:10px}}
 @media (min-aspect-ratio:1/1) and (max-height:380px){#bubble{top:34%;font-size:11px}}
+
+/* Seated first person: leave the window and table unobscured. */
+#secondary{position:absolute;top:calc(63% + 56px);left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:11px;white-space:nowrap;padding:9px 17px;background:#101326ed;border:1px solid #9deddc77;border-radius:4px 13px;color:#eaffed}
+#secondary kbd{display:grid;place-items:center;width:24px;height:24px;background:#a8ebd7;color:#101722;border-radius:5px;font-weight:bold}
+#action,#secondary{z-index:5}
+body.seated #task{background:linear-gradient(90deg,#090c1eeb,#090c1e99,transparent)}
+#perks{position:absolute;left:50%;top:7.4%;transform:translateX(-50%);font-size:12px;letter-spacing:.14em;color:var(--mint);text-shadow:0 2px 5px #000}
+#targets .cup:disabled{pointer-events:none}
+@media(pointer:coarse),(max-width:700px){#secondary{top:calc(67% + 55px);min-height:42px}#secondary kbd{display:none}}
+body.seated .footnote,body.seated .reticle{display:none}
+body.seated #action{top:auto;bottom:max(4dvh,24px);left:50%}
+body.seated #action:has(+#secondary:not([hidden])){transform:translateX(calc(-100% - 5px))}
+body.seated #secondary{top:auto;bottom:max(4dvh,24px);transform:translateX(5px);min-height:44px}
+@media(min-aspect-ratio:1/1){#skip{right:calc(var(--side) + 161px)}}
+@media(max-width:860px) and (min-aspect-ratio:1/1){#skip{right:151px}}
+@media(max-width:630px) and (min-aspect-ratio:1/1){#skip{left:var(--side);right:auto}body:has(#skip:not([hidden])) #book{display:none}}
+
+
+#prologue-button{display:flex;width:max-content;margin:12px 0 0}
+
+#opening{position:absolute;inset:0;display:grid;align-items:end;background:linear-gradient(#06081777,transparent 25%,transparent 43%,#07091aed 87%,#07091a)}
+.opening-caption{width:min(740px,90vw);margin:0 auto max(7dvh,env(safe-area-inset-bottom));padding:0 12px;text-align:center}
+.opening-caption.arrive{animation:rise .44s both}
+#scene-id{font:13px/1.6 var(--sans);letter-spacing:.17em}
+#narrator{margin:14px 0 24px;line-height:1.9;font-family:var(--serif);font-size:clamp(17px,1.65vw,24px);text-shadow:0 1px 4px #000,0 1px 10px #000;text-wrap:pretty}
+#responses{display:flex;gap:10px;justify-content:center}
+#responses button{background:#0d1427d9;border-color:#ffd59888;justify-content:center;min-width:188px}
+#responses button:hover{background:#413748}
+#fast-forward{position:absolute;top:max(88px,12%);right:3.4vw;padding:6px 16px;background:#070817aa;color:#ffe3a5;border-radius:20px;font:13px var(--sans)}
+#controls button:has(small){display:flex;flex-direction:column;justify-content:center;gap:0;min-width:0;width:clamp(135px,15vw,230px);padding:8px}
+#controls button small{display:block;color:var(--mint);font-weight:400;white-space:normal;font-size:.86em}
+#hand:has(.card:nth-child(6)) .card{max-width:15vw}
+@media(max-aspect-ratio:1/1){
+ #responses{display:grid}#responses button{min-height:43px}
+ #perks{top:calc(8% + 4px);font-size:10px}
+ #scene-id{font-size:11px}
+ #narrator{font-size:clamp(15px,4.6vw,20px);line-height:1.7;margin:9px 0 14px}
+ #controls button:has(small){width:29vw;padding:7px 2px}
+ #controls button small{font-size:10px}
+ .cup span{min-width:0;padding:.24em .4em;font-size:min(3vw,13px)}
+ #controls{max-width:96vw}#controls #keep{max-width:57vw}
+ #hand:has(.card:nth-child(6)) .card{min-width:0;padding-inline:1px}
+ #hand:has(.card:nth-child(6)) .card small{font-size:9px;letter-spacing:-.04em}
+ #prologue-button{margin:8px auto 0}
+}
+@media(max-height:570px) and (min-aspect-ratio:1/1){
+ #fast-forward{top:55px}.opening-caption{margin-bottom:4dvh}
+ #narrator{font-size:15px;line-height:1.6;margin:4px 0 10px}
+ #responses button{padding:9px 12px}
+ #perks{left:26%;top:4%;font-size:10px}
+ #controls button:has(small){padding:4px;width:23vw}
+ #prologue-button{margin-top:3px}
+}
+@media(prefers-reduced-motion:reduce){.opening-caption.arrive{animation:none}}

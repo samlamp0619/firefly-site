@@ -1,5 +1,5 @@
 import * as T from './assets/vendor/three.module.js';
-import {lounge,objects} from './assets/game/lounge.js';
+import {lounge,objects,seats} from './assets/game/lounge.js';
 import {loadActor} from './assets/game/actor.js';
 import * as G from './assets/game/tasting.js';
 const $=s=>document.querySelector(s),root=document.body,world=$('#world'),touch=matchMedia('(pointer:coarse)').matches||innerWidth<760;
@@ -60,12 +60,12 @@ function unlockBgm(){bgmUnlocked=true;playBgm(desiredBgm||trackForPhase())}
 function trackForPhase(){
  if(phase==='intro')return 'PANDEMONIUM';
  if(phase==='explore')return 'LOUNGE';
- if(phase==='welcome')return 'DAYDREAM';
+ if(phase==='welcome'||phase==='opening')return 'DAYDREAM';
  if(phase==='ending')return endingTrack||'GRACE';
  if(phase!=='table'||!game)return 'IDLE';
  const g=game;
  if(g.result?.end==='draw')return 'CONFESSION';
- if(g.result?.end==='win')return g.route===2?(save.items.length===3?'REVELATION':'ABSOLUTION'):'GRACE';
+ if(g.result?.end==='win')return g.route===G.lastStop&&g.act?(save.items.length===3?'REVELATION':'ABSOLUTION'):'GRACE';
  if(g.result?.end==='loss')return 'DAMNATION';
  const variants=battleTrackSets[Math.max(0,matchTracks.indexOf(matchTrack))]||battleTrackSets[0];
  return variants[G.musicTier(g)];
@@ -74,7 +74,7 @@ function syncBgm(){playBgm(trackForPhase())}
 function changeBgmVolume(){if(bgmIndex>=0)bgmDecks[bgmIndex].volume=audioPrefs.music}
 function setPhase(p){
  phase=p;root.dataset.phase=p;
- for(const id of ['intro','explore','ending'])$('#'+id).hidden=id!==p;
+ for(const id of ['intro','opening','explore','ending'])$('#'+id).hidden=id!==p;
  $('#table').hidden=p!=='table';
  $('#conversation').hidden=p!=='welcome';
  $('#touch-controls').hidden=!touch||p!=='explore';
@@ -87,7 +87,6 @@ function blip(ok=true){
 }
 async function init(){
  $('#loading').hidden=false;
- registerGameCache();
  renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
  renderer.setPixelRatio(Math.min(devicePixelRatio||1,touch?1.2:1.55));renderer.setSize(innerWidth,innerHeight);
  renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;world.append(renderer.domElement);
@@ -96,31 +95,77 @@ async function init(){
  [room,actor]=await Promise.all([lounge(scene),loadActor(scene)]);
  camera.position.set(0,1.62,5.52);camera.rotation.set(-.015,0,0);
  compose();actor.update(camera,0,0,true);room.update(0,seen,true);renderer.render(scene,camera);$('#loading').remove();
- bind();requestAnimationFrame(loop);
+ bind();requestAnimationFrame(loop);registerGameCache();
 }
 function registerGameCache(){
- if(!('serviceWorker' in navigator))return;
+ if(!('serviceWorker' in navigator)||['localhost','127.0.0.1'].includes(location.hostname))return;
  navigator.serviceWorker.register('./game-sw.js',{scope:'./'}).catch(()=>{});
 }
+let seat=null,motion=null,secondary=null;
+const rise={id:'rise',title:'起身'},interactables=[...objects,...seats];
+function changeSeat(next){
+ if(motion||phase!=='explore')return;
+ const from=camera.position.clone(),stand=seat?.stand||{pos:from.clone(),yaw,pitch};
+ const to=next?new T.Vector3(...next.eye):stand.pos;
+ const angle=(next?next.yaw:stand.yaw)-yaw;
+ seat=next?{...next,stand}:null;
+ motion={from,to,yaw,pitch,delta:Math.atan2(Math.sin(angle),Math.cos(angle)),endPitch:next?next.pitch:stand.pitch,t:0};
+ release();interaction(null);
+ $('#touch-controls').hidden=true;
+ blip();
+}
+function moveSeat(dt){
+ const m=motion;
+ m.t=Math.min(1,m.t+dt/.55);
+ const k=reduced?1:m.t*m.t*(3-2*m.t);
+ camera.position.lerpVectors(m.from,m.to,k);
+ camera.position.y+=.105*Math.sin(k*Math.PI);
+ yaw=m.yaw+m.delta*k;pitch=T.MathUtils.lerp(m.pitch,m.endPitch,k);
+ if(k===1){
+   motion=null;clearInput();
+   if(seat)yaw=seat.yaw;
+   seatUI();
+ }
+}
+function seatUI(){
+ root.classList.toggle('seated',!!seat);
+ $('#touch-controls').hidden=!touch||!!seat;
+ $('#task b').textContent=seat?(seat.booth?'窗边卡座':'吧台高凳')+' · 环视酒馆':'前往吧台，和流萤交谈';
+}
 function currentFocus(){
- if(!started||phase!=='explore')return null;
- let best=null;const dir=new T.Vector3(-Math.sin(yaw),0,-Math.cos(yaw)),here=camera.position;
- for(const o of objects){
+ if(!started||phase!=='explore'||motion)return null;
+ if(seat){
+   const extra=!seat.booth?objects[0]:seat.id==='east'&&!seen.has('letter')?objects.find(o=>o.id==='letter'):null;
+   return {o:rise,extra};
+ }
+ let best=null,bench=null;
+ const fx=-Math.sin(yaw),fz=-Math.cos(yaw),here=camera.position;
+ for(const o of interactables){
   if(seen.has(o.id))continue;
   const dx=o.x-here.x,dz=o.z-here.z,dist=Math.hypot(dx,dz);if(dist>o.reach)continue;
-  const dot=(dx*dir.x+dz*dir.z)/(dist||1),side=Math.abs(dx*dir.z-dz*dir.x)/(dist||1);
-  if(dot>.25&&side<.72&&(!best||dist<best.dist))best={o,dist};
+  const dot=(dx*fx+dz*fz)/(dist||1);
+  if(dot<(o.eye ? .56 : .69))continue;
+  const score=dist*.25+(1-dot)*3;
+  if(o.eye){if(!bench||score<bench.score)bench={o,score}}
+  else if(!best||score<best.score)best={o,score};
  }
- return best;
+ if(best&&bench){
+  const preferSeat=bench.score<best.score&&best.o.id==='host';
+  return preferSeat?{...bench,extra:best.o}:{...best,extra:bench.o};
+ }
+ return best||bench;
 }
 function interaction(f){
- target=f;const el=$('#action');
+ target=f;secondary=f?.extra||null;
+ const el=$('#action'),alt=$('#secondary');
+ if(alt.hidden!==(secondary===null))alt.hidden=secondary===null;
+ if(secondary&&$('#secondary span').textContent!==secondary.title)$('#secondary span').textContent=secondary.title;
  if(!f){if(!el.hidden)el.hidden=true;return}
- if(el.hidden||$('#action-text').textContent!==f.o.title)$('#action-text').textContent=f.o.title;el.hidden=false;
- $('#action').classList.toggle('host-action',f.o.id==='host');
-
+ if(el.hidden||$('#action-text').textContent!==f.o.title)$('#action-text').textContent=f.o.title;
+ el.hidden=false;el.classList.toggle('host-action',f.o.id==='host');
 }
 function walk(dt){
+ if(seat||motion)return;
  let f=(keys.has('KeyW')||keys.has('ArrowUp')?1:0)-(keys.has('KeyS')||keys.has('ArrowDown')?1:0)-axis.y;
  let s=(keys.has('KeyD')||keys.has('ArrowRight')?1:0)-(keys.has('KeyA')||keys.has('ArrowLeft')?1:0)+axis.x;
  const n=Math.hypot(f,s);if(n>1){f/=n;s/=n}
@@ -144,18 +189,19 @@ function release(){
  if(document.pointerLockElement)document.exitPointerLock();
 }
 function lock(){
- if(!touch&&phase==='explore'&&!$('#panel').open){
+ if(!touch&&phase==='explore'&&!seat&&!$('#panel').open){
   try{renderer.domElement.requestPointerLock?.()?.catch(()=>{});}catch{}
  }
 }
 function explore(reset=false){
  started=true;game=null;setPhase('explore');clearInput();
- if(reset){camera.position.set(0,1.56,3.93);yaw=0;pitch=-.074;}
- actor.act();room.cups.forEach(c=>{c.move();c.hover(false);c.reveal(null);});
- $('#task b').textContent='前往吧台，和流萤交谈';$('#found').textContent=seen.size+' / 3';
+ if(reset){seat=motion=null;camera.position.set(0,1.56,3.93);yaw=0;pitch=-.074;}
+ actor.act();room.cups.forEach(c=>{c.move();c.hover(false);c.fill(1);c.reveal(null);});
+ $('#found').textContent=seen.size+' / 3';
  $('#zone').textContent='夜航酒馆';$('#zone-sub').textContent='THE NIGHT EXPRESS';
- compose();lock();
+ interaction(null);seatUI();compose();lock();
 }
+// Keep the v2 storage key; profile() migrates the schema and old unlocked stops.
 const key='samlamp.night.embers.v2';
 let save;
 try{save=G.profile(JSON.parse(localStorage.getItem(key)))}catch{save=G.profile()}
@@ -164,32 +210,46 @@ function persist(){
  save.items=[...seen];
  try{localStorage.setItem(key,JSON.stringify(save))}catch{toast('无法写入本地存储，进度只在这次打开期间保留。')}
 }
-let returnSpot=null,route=save.stage,transition=null;
+let supply=0,returnSpot=null,route=save.resume,transition=null;
 const reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const fmt=n=>n<0?'−'+Math.abs(n):'+'+n;
 const range=([l,h])=>l===h?fmt(l):fmt(l)+'~'+fmt(h);
 function sit(direct=false){
  release();started=true;
  returnSpot=direct?[0,1.56,.13,0,-.064]:[...camera.position.toArray(),yaw,pitch];
- route=save.stage;welcome();
+ route=save.resume;welcome();
 }
 function welcome(){
  game=null;transition=null;
- setPhase('welcome');compose();actor.act('happy',3.1);
- const stop=G.stops[route];
- $('#tag').textContent='第 '+(route+1)+' 站　·　'+stop.name;
- $('#words').textContent=stop.line;
- $('#effect').textContent='你 '+(stop.cap+save.rank)+' · 流萤 '+stop.limit+'　先触线者输。';
- const action=button(!save.taught?'跟着流萤打一局':'开始对决',()=>begin(!save.taught),!save.taught?'首局引导':stop.name);
+ setPhase('welcome');compose();
+ const stop=G.stops[route],act=G.chapter(save,route);
+ const [name,rule,line]=stop.acts[act];
+ actor.act('happy',4.6,line);
+ $('#tag').textContent=stop.name+'　·　'+(act?'下半场':'上半场')+' / '+name;
+ $('#words').textContent=line;
+ $('#effect').textContent='你 '+(stop.cap+save.rank+2*act+(act&&supply===0?3:0))+' : 流萤 '+(stop.limit+4*act)+'　·　'+rule;
+ const teach=!act&&!save.taught&&route===0;
+ if(route===0&&!act&&!save.cleared.includes(0)){
+   const intro=save.reply==='seat'?'那就说好了，靠窗的位置归我。':'我等你的照片。';
+   $('#words').textContent=intro+line;actor.act('happy',6,intro+line);
+ }
+ const action=button(teach?'跟流萤学两轮':'开始对决',()=>begin(teach),teach?'含首局引导':name);
  action.id='start';
- $('#choices').replaceChildren(action,button(!save.taught?'直接开始，不用教我':'重温首局教学',()=>begin(save.taught),!save.taught?'自由出牌':'初灯站'),
- button('选站 / 强化杯托',station,'星屑 '+save.dust),button('离开座位，去酒馆走走。',leave));
+ const alt=act?button('更换补给 · '+G.supplies[supply][0],supplies,G.supplies[supply][1]):
+  button(teach?'直接开始':'重温首局教学',()=>begin(!teach),teach?'自由出牌':'初灯站');
+ $('#choices').replaceChildren(action,alt,button('航线 / 强化杯托',station,'星屑 '+save.dust),button('返回酒馆',leave));
+}
+function supplies(){
+ modal('下一程带什么？','<p>只在本场生效。重试时可以重新选。</p>',
+ G.supplies.map(([name,info],i)=>[name+' · '+info,()=>{supply=i;welcome()}]));
 }
 function station(){
- const actions=G.stops.flatMap((s,i)=>i<=save.stage?[[s.name,()=>{route=i;welcome()}]]:[]);
+ const actions=G.stops.flatMap((s,i)=>i<=save.stage?[[s.name,()=>{route=i;supply=0;welcome()}]]:[]);
  if(save.rank<3&&save.dust>=3)actions.push(['强化杯托 · 3 星屑',()=>{if(G.upgrade(save)){persist();welcome();station()}}]);
- modal('选择航站',G.stops.map((s,i)=>'<p><b>'+(i<=save.stage?s.name:'未解锁 · '+s.name)+'</b>　'+(s.cap+save.rank)+' vs '+s.limit+'<br>'+s.rule+'</p>').join('')+
- '<p>获胜解锁下一站。赢一局 +3 星屑，平或输 +1。<br><b>杯托 +'+save.rank+' / 3　·　星屑 '+save.dust+'</b><br>每花 3 星屑永久提高 1 点醉意上限。</p>',actions);
+ modal('夜航车票',G.stops.map((s,i)=>{
+   const act=G.chapter(save,i),state=i>save.stage?'未开放':act?'待赴约':save.cleared.includes(i)?'已抵达':'上半场';
+   return '<p><b>'+s.name+'　·　'+state+'</b><br>'+s.acts.map(([name],j)=>j===act&&i<=save.stage?'<b>'+name+'</b>':name).join('　→　')+'</p>';
+ }).join('')+'<p>每站两场。上半场获胜后保留车票，下半场获胜后前往下一站。<br><b>杯托 +'+save.rank+' / 3　·　星屑 '+save.dust+'</b><br>3 星屑永久提高 1 点上限。</p>',actions);
 }
 function leave(){
  const [x,y,z,a,b]=returnSpot;
@@ -198,24 +258,27 @@ function leave(){
 function begin(guide=false){
  route=guide?0:route;
  matchTrack=nextMatchTrack();
- game=G.newTable(save,route,guide);game.teaching=guide;
+ game=G.newTable(save,route,guide,Math.random,supply);game.teaching=guide;
  if(!guide&&!save.taught){save.taught=true;persist()}
  setPhase('table');compose();present();
 }
-function inspect(){
- if(!target||phase!=='explore')return;
- const o=target.o;
+function inspect(alt=false){
+ if(!target||phase!=='explore'||motion||$('#panel').open)return;
+ const o=alt?secondary:target.o;
+ if(!o)return;
+ if(o===rise||o.eye){changeSeat(o===rise?null:o);return}
  if(o.id==='host'){sit();return;}
  const clue=G.clues[o.id];seen.add(o.id);interaction(null);persist();
  $('#found').textContent=seen.size+' / 3';
- $('#task b').textContent=seen.size===3?'纪念物已集齐，去吧台见流萤吧。':'前往吧台，和流萤交谈';
+ if(!seat)$('#task b').textContent=seen.size===3?'纪念物已集齐，去吧台见流萤吧。':'前往吧台，和流萤交谈';
  modal(clue.name,'<p>'+clue.body+'</p><p><b>永久生效　·　'+clue.bonus+'</b></p>',[['收进口袋，继续探索']]);
  blip();
 }
-function say(line,expression='idle',length=2){
- $('#bubble').textContent=line;actor.act(expression,length);
+function say(line,expression='idle',length=3.2){
+ $('#bubble').textContent=line;actor.act(expression,length,line);
 }
 function present(){
+ room.cups.forEach(c=>c.fill(1));
  drawTable();say(game.intent[3],game.intent[0]==='invite'?'happy':'focus');
 }
 function burst(s,good=true){
@@ -234,14 +297,14 @@ function currentStats(){
    el.classList.toggle('danger',limit-n<=5);
    el.innerHTML='<div><b>'+name+'</b><strong>'+n+'<small> / '+limit+'</small></strong></div>'+
     '<div class="meter"><i style="width:'+level+'%"></i></div><p>'+subtitle+'</p><small>'+bonus+'</small>'+
-    (change?'<span class="gain">+'+change+'</span>':'');
+    (change?'<span class="gain">'+fmt(change)+'</span>':'');
  }
- const active=g.stage!=='result'||busy;
+ const active=!r||busy;
  const head=active?(g.chain.length?'连打 ×'+g.chain.length+' · ':'')+(g.swapped?'已越轨':you>=14?'越轨就绪':'醉意 14 可越轨'):you>=g.cap?'已触线':'本杯 '+fmt(r.a);
  const sub=active?g.intent[1]+' · '+g.intent[2]:her>=g.limit?'已触线':'本杯 '+fmt(r.b);
  const e=G.effect(g);
- const mine=g.stage==='offer'?'手牌 '+g.hand.map(c=>G.cards[c].name).join(' / '):e.me?'本杯 '+fmt(e.me):'本杯无加减';
- panel($('#player'),'你',you,g.cap,head,active?0:r.a,active?mine:'余量 '+Math.max(0,g.cap-you));
+ const mine='TP '+(g.skills.length>=2?'已满':Math.min(g.tp,3)+'/3')+' · '+(g.stage==='offer'?'手牌 '+g.hand.length:'杯面 ×'+g.mult+(e.me?' '+fmt(e.me):''));
+ panel($('#player'),'你',you,g.cap,head,active?0:r.a,active?mine:'TP '+(g.skills.length>=2?'已满':Math.min(3,g.tp)+'/3')+' · 余量 '+Math.max(0,g.cap-you));
  panel($('#firefly'),'流萤',her,g.limit,sub,active?0:r.b,active?('杯面 ×'+e.times+(e.her?' '+fmt(e.her):'')):'余量 '+Math.max(0,g.limit-her));
 }
 const icons={
@@ -279,7 +342,7 @@ function drawCups(){
    const assigned=i===g.assigned,select=G.canPick(g,i)&&!transition;
    b.className='cup';b.dataset.slot=i;b.disabled=!select;
    const her=assigned||g.pending||r&&r.j===i;
-   const text=visible?d.name+' '+fmt(d.power):String(i+1);
+   const text=r&&i!==r.k?'空杯':visible?d.name+' '+fmt(d.power):String(i+1);
    let tag='',sub='';
    if(r){
      tag=i===r.i?'你 '+fmt(r.a):i===r.j?'流萤 '+fmt(r.b):'余杯';
@@ -288,7 +351,7 @@ function drawCups(){
      tag=(i===my?'你':i===j?'流萤':'可换')+' '+fmt(G.delta(g,d,i===j));
    }else if(g.stage==='offer'){
      tag=held?'上轮留杯':'';
-     sub='抽 '+G.cards[d.card].name;
+     sub='TP +'+d.tp+(d.special?' · '+G.cards[d.special].name:'');
    }else{
      tag=assigned?'已递给流萤':held?'留杯':'';
      const [l,h]=G.possibilities(g,i,her);
@@ -301,7 +364,7 @@ function drawCups(){
    b.innerHTML='<span>'+text+(sub?'<small>'+sub+'</small>':'')+'</span>';
    b.onclick=()=>choose(i);
    b.onpointerenter=()=>cup.hover(select);b.onpointerleave=()=>cup.hover(false);
-   $('#targets').append(b);cup.hover(false);cup.reveal(visible?d.color:null,assigned||!!r&&i!==r.k);
+   $('#targets').append(b);cup.hover(false);cup.reveal(visible?d.color:null,assigned&&!r);
  });
  placeCups();
 }
@@ -322,8 +385,10 @@ function drawTable(){
  syncBgm();
  const tray=$('#controls');
  root.dataset.step=transition?.mode||g.stage;
- $('#number').textContent=G.stops[g.route].name+'　/　第 '+g.round+' 轮';
- $('#step').textContent=(transition?(transition.mode==='toast'?'碰杯':'洗杯中'):offer?'选酒单':r?'碰杯结算':g.crossing?'临界越轨':g.pending?'为她指定':'出牌 · 自取')+(g.heat?'　全场 +'+g.heat:'');
+ const [actName,rule]=G.stops[g.route].acts[g.act];
+ $('#number').textContent=actName+' · '+g.round+' / '+g.maxRounds;
+ $('#perks').textContent=g.skills.map(id=>G.skills[id][0]).join(' · ');
+ $('#step').textContent=(transition?(transition.mode==='toast'?'碰杯':'洗杯中'):offer?'选酒单':g.stage==='skill'?'选择天赋':r?'碰杯结算':g.crossing?'临界越轨':g.pending?'为她指定':'出牌 · 自取')+(g.heat?'　全场 +'+g.heat:g.mult>1?'　杯面 ×2':'');
  $('#skip').hidden=!g.guide||!!transition;
  $('#book').hidden=g.guide&&innerWidth<=innerHeight;
  currentStats();drawHand();drawCups();tray.replaceChildren();
@@ -333,22 +398,29 @@ function drawTable(){
      const change=special('换一单 · '+g.rerolls,'renew',()=>{if(G.renew(g)){drawTable();say('这组怎么样？','happy');blip()}});
      change.disabled=g.guide||!g.rerolls;
      tray.append(change,special(g.reserve?'洗两侧的杯':'洗杯开局','lock',startShuffle,true));
-     help=g.reserve?'留杯明置中间。':'选单，洗杯。';
+     help=rule+(g.reserve?'　·　留杯明放中央':'');
+   }else if(g.stage==='skill'){
+     help='TP 满 3 · 选一项，本局生效';
+     for(const id of g.options){
+       const [title,info]=G.skills[id];
+       const b=special(title,'skill-'+id,()=>{if(G.learn(g,id)){present();blip();burst(title)}});
+       const desc=document.createElement('small');desc.textContent=info;b.append(desc);tray.append(b);
+     }
    }else if(r){
      const d=g.stock[r.k];
      help='抽到「'+(r.draws||[r.draw]).map(id=>G.cards[id].name).join('」「')+'」。';
      if(r.end){
-       help=(r.end==='draw'?'同时触线 · 平局':r.end==='win'?'流萤触线 · 你赢了':'你先触线 · 流萤获胜')+'　'+g.you+' : '+g.her;
-       tray.append(special('查看结局','result-btn',finish,true));
+       help=(r.timeout?'轮满 · 按醉意比例':'触线')+' · '+({draw:'平局',win:'你赢了',loss:'流萤获胜'})[r.end]+'　'+g.you+' : '+g.her;
+       tray.append(special(r.end==='win'&&!g.act&&!g.practice?'收下车票':'查看结算','result-btn',finish,true));
      }else{
-       help+=' 余杯：留存或回收。';
+       help+=g.tp>=3&&g.skills.length<2?'　下一步：选天赋':'';
        const sell=special('回收 · 1 星屑','sell',()=>nextRound(false));sell.disabled=g.guide;
        tray.append(sell,special('留 '+d.name+' · '+fmt(d.power)+' → '+fmt(G.nextPower(g,d)),'keep',()=>nextRound(true),true));
      }
    }else if(g.crossing){
      const {i,k}=g.crossing;
      const label=d=>{
-       const n=G.delta(g,g.stock[d]);
+       const n=Math.max(-g.you,G.delta(g,g.stock[d]));
        return fmt(n)+(n+g.you>=g.cap?' 触线':'');
      };
      help='可换余杯一次。';
@@ -402,12 +474,14 @@ function decide(swap){
  if(!transition&&G.cross(game,swap))startToast();
 }
 function startToast(){
-   transition={mode:'toast',elapsed:0,duration:reduced?.04:1.68};
+   transition={mode:'toast',elapsed:0,duration:reduced?.04:2.15};
    say('','focus',0);drawTable();blip();
 }
 function nextRound(keep){
  if(transition||!G.advance(game,keep))return;
- present();blip();
+ if(game.stage==='skill'){say('挑一颗星，许个愿吧。','happy');drawTable()}
+ else present();
+ blip();
 }
 function frame(dt){
  const a=transition,g=game;
@@ -415,27 +489,36 @@ function frame(dt){
  const t=Math.min(1,a.elapsed/a.duration);
  const wave=Math.sin(Math.PI*t),r=g.result;
  const smooth=x=>{x=T.MathUtils.clamp(x,0,1);return x*x*(3-2*x)};
+ const sip=smooth((t-.3)/.29)*(1-smooth((t-.77)/.19));
+ if(a.mode==='toast'&&!reduced&&t>=.24)actor.drink(sip);
  if(!reduced)room.cups.forEach((c,i)=>{
+   const x=c.root.position.x;
    if(a.mode==='shuffle'){
      if(i===1&&g.reserve)return;
-     const x=c.root.position.x,sz=room.cups[2].root.position.x;
-     const angle=t*Math.PI*2;
+     const sz=room.cups[2].root.position.x,angle=t*Math.PI*2;
      c.move(x*(Math.cos(angle)-1)+(i===1?.42*sz*Math.sin(angle):0),wave*.039,(i-1)*.115*Math.sin(angle)+(i===1?.081*wave:0),0);
    }else if(i!==r.k){
-     const mine=i===r.i;
-     const hold=smooth(t/.36)*(1-smooth((t-.72)/.28));
-     const sip=smooth((t-.35)/.24)*(1-smooth((t-.64)/.18));
-     const x=c.root.position.x,mid=innerWidth<=innerHeight?.057:.072;
-     const dest=mine?mid+(.095-mid)*sip:-mid-(.153-mid)*sip;
-     c.move((dest-x)*hold,hold*(mine?.092+.073*sip:.12+.172*sip),hold*(mine?.26*sip:-.43*sip),sip*(mine?.7:-.48), (mine?-.07:.07)*wave);
+     const mine=i===r.i,scale=c.root.scale.x;
+     const lift=smooth(t/.28)*(1-smooth((t-.79)/.21));
+     const mid=.088*scale;
+     const roll=mine?-.09*wave:-.35*sip,tilt=mine?1.05*sip:-.86*sip;
+     // Work back from the lip position, accounting for rotation and screen-dependent scale.
+     const rim=.264*scale;
+     const narrow=innerWidth<=innerHeight;
+     const dest=mine?(narrow?.068:.103):-.008+rim*Math.sin(roll);
+     const high=mine?(narrow?.094:.115):.405-rim*Math.cos(tilt)*Math.cos(roll);
+     const depth=mine?(narrow?.51:.67):-.535-rim*Math.sin(tilt);
+     c.fill(1-smooth((t-.52)/.245));
+     c.move((T.MathUtils.lerp(mine?mid:-mid,dest,sip)-x)*lift,
+       lift*T.MathUtils.lerp(.12,high,sip),depth*sip*lift,tilt,roll);
    }
  });
- if(a.mode==='toast'&&!a.hit&&t>.32){
-   actor.act('toast');a.hit=true;
-   clink();$('#burst').textContent='';$('#table').classList.remove('flash');void $('#table').offsetWidth;$('#table').classList.add('flash');
+ if(a.mode==='toast'&&!a.hit&&t>.275){
+   a.hit=true;clink();$('#burst').textContent='';
+   $('#table').classList.remove('flash');void $('#table').offsetWidth;$('#table').classList.add('flash');
  }
  if(t<1)return;
- room.cups.forEach(c=>c.move());
+ room.cups.forEach((c,i)=>{c.move();if(r&&i!==r.k)c.fill(0)});
  transition=null;
  if(a.mode==='shuffle'){
     say(g.intent[3],g.intent[0]==='invite'?'idle':'focus');
@@ -444,9 +527,9 @@ function frame(dt){
     if(r.end==='win')say('这次，是你赢了。','shy');
     else if(r.end==='loss')say('先休息一下，别勉强。','happy');
     else if(r.end==='draw')say('我们竟然同时……','alert');
-    else if(r.b>=10)say(r.b===16?'十六……这也在你的计划里吗？':'这杯好烫！你早就想到了？','alert');
+    else if(r.b>=10)say(r.b>=16?'这也在你的计划里吗？':'这杯好烫！你早就想到了？','alert');
     else if(r.swap)say('好险，差点就赢过你了。','wink');
-    else if(r.a===0)say('你那杯，竟然一点都不烫。','focus');
+    else if(r.a<=-2)say('咦……你喝的是水？','focus');
     else if(r.a>r.b)say('下一轮，说不定就轮到我了。','wink');
     else say('还没结束呢。','happy');
  }
@@ -463,17 +546,33 @@ function clink(){
 function finish(){
  if(transition||!game?.result?.end)return;
  const prize=G.claim(game,save);if(!prize)return;persist();
- endingTrack=prize.name==='dawn'?'REVELATION':prize.name==='loss'?'IDLE':prize.name==='draw'?'CONFESSION':route===2?'ABSOLUTION':'GRACE';
- const [id,title,copy]=G.endings[prize.name];
- setPhase('ending');compose();actor.act(prize.name==='loss'?'shy':'wink',2.7);
+ const final=prize.clear&&route===G.lastStop;
+ endingTrack=prize.name==='dawn'?'REVELATION':prize.name==='loss'?'IDLE':prize.name==='draw'?'CONFESSION':final?'ABSOLUTION':'GRACE';
+ const stop=G.stops[route],win=game.result.end==='win';
+ let [id,title,copy]=G.endings[prize.name];
+ if(game.practice){
+   title='温习结束';copy='车票和航线进度没有改变。回到吧台，就能继续原来的旅程。';
+ }else if(final){
+   copy+=G.replies[save.reply][1];
+ }else if(win){
+   id='NIGHT EXPRESS　 /　 '+stop.name+' · '+(game.act?'抵达':'半程');
+   [title,copy]=G.passages[route][game.act];
+ }else if(game.act)copy+=' 下半场车票已保留。';
+ setPhase('ending');compose();actor.act(win?'wink':'shy',2.7,copy.match(/「([^」]+)/)?.[1]||'');
  $('#end-id').textContent=id;$('#end-title').textContent=title;$('#end-copy').textContent=copy;
- $('#result').textContent='第 '+game.round+' 轮　'+game.you+' : '+game.her+'　·　星屑 +'+prize.dust+'　·　结局 '+save.endings.length+' / 4';
- $('#again').onclick=()=>begin();
+ $('#result').textContent=stop.name+' · '+stop.acts[game.act][0]+'　'+game.you+' : '+game.her+'　·　星屑 +'+prize.dust+'　·　结局 '+save.endings.length+' / 4';
+ const again=$('#again');
+ again.textContent=game.practice?'返回吧台':prize.stamp?'选补给 · 下半场':prize.clear?(final?'回看航线':'前往 '+G.stops[route+1].name):'再试一次';
+ again.onclick=()=>{
+    if(game.practice){route=save.resume;return welcome()}
+    if(!win)return begin();
+    if(prize.clear&&!final)route++;
+    supply=0;welcome();if(prize.stamp)supplies();else if(final)station();
+ };
  $('#leave').onclick=leave;
- const next=$('#next');next.hidden=false;
- const forward=route<save.stage;
- next.textContent=(forward?'前往 '+G.stops[route+1].name:'选择航站 / 强化杯托')+'　›';
- next.onclick=()=>{if(forward)route++;welcome();if(!forward)station()};
+ const next=$('#next');next.hidden=final;
+ next.textContent='航线 / 强化杯托　›';
+ next.onclick=()=>{welcome();station()};
 }
 function modal(title,html,actions){
  release();$('#heading').textContent=title;$('#content').innerHTML=html;
@@ -481,36 +580,89 @@ function modal(title,html,actions){
  if(!$('#panel').open)$('#panel').showModal();
  $('#panel').scrollTop=0;
 }
+// A first-person dream, told in the same room. No timed text or cutscene download.
+const introShots=[
+ {label:'星穹列车　/　熄灯后',camera:[4.24,1.56,1.52,-Math.PI/2,.08],
+  text:'我靠着观景车厢的窗睡着了。笃、笃、笃。有人在敲玻璃。可这扇窗的外面，只有星海。',action:'睁开眼睛'},
+ {label:'无日期的车票　/　梦中',camera:[0,1.54,3.36,Math.PI,.12],
+  text:'手机还亮着，流萤的消息底下多了一张车票。没有日期，只有五颗空心的星。我刚把票翻过来，走廊尽头就多了一扇黄铜门。',action:'推开那扇门'},
+ {label:'夜航酒馆　/　第一站之前',camera:[0,1.54,5.28,0,.015],
+  text:'门后飘来橡木蛋糕卷的甜味。我回头看了一眼，列车的走廊不见了。吧台后面，有人踮起脚，朝我挥了挥手。',action:'走到吧台前'},
+ {label:'流萤　/　夜航酒馆',text:'你真的来了！我用忆质做了这节车厢，试了好几次，一个人总开不动。对了，消息里说的那扇窗……你肯借给我吗？'}
+];
+let beat=0,directEntry=false;
+function enterGame(direct){
+ if(!save.letterRead)return prologue(direct);
+ if(direct)sit(true);else explore(true);
+ unlockBgm();
+}
+function prologue(direct){
+ directEntry=direct;beat=0;setPhase('opening');unlockBgm();showBeat();
+}
+function showBeat(){
+ if(beat>=introShots.length){finishIntro();return}
+ const shot=introShots[beat];
+ compose();actor.act(beat===3?'happy':'idle',5.6,beat===3?shot.text:'');
+ $('#scene-id').textContent='0'+(beat+1)+'　/　'+shot.label;
+ $('#narrator').textContent=shot.text;
+ const responses=$('#responses');
+ if(shot.action)responses.replaceChildren(button(shot.action,()=>{beat++;showBeat();blip()},'›'));
+ else responses.replaceChildren(...Object.entries(G.replies).map(([key,[line]])=>button(line,()=>finishIntro(key))));
+ const cap=$('.opening-caption');cap.classList.remove('arrive');void cap.offsetWidth;cap.classList.add('arrive');
+}
+function finishIntro(reply){
+ if(phase!=='opening')return;
+ save.letterRead=true;if(reply)save.reply=reply;persist();
+ enterGame(directEntry);
+}
+function travelLog(){
+ const entries=G.stops.flatMap((stop,i)=>{
+   const done=save.cleared.includes(i),half=G.chapter(save,i);
+   if(!done&&!half)return [];
+   return G.passages[i].slice(0,done?2:1).map(([title,copy],act)=>{
+     if(i===G.lastStop&&act===1){
+       const end=save.endings.includes('dawn')?'dawn':'win';
+       copy=G.endings[end][2]+G.replies[save.reply][1];
+     }
+     return '<p><b>'+stop.name+'　/　'+title+'</b><br>'+copy+'</p>';
+   });
+ });
+ modal('车票背面','<p>「明天早上，能借我一扇窗吗？」<br>我：'+G.replies[save.reply][0]+'</p>'+
+   (entries.join('')||'<p>车票上有五颗空心的星。赢下一场，第一颗星就会亮起一半。</p>'),
+   [['合上车票'],['夜航纪念物',journal]]);
+}
 function journal(){
- const list=objects.slice(1).map(o=>'<p><b>'+G.clues[o.id].name+'</b>　'+(seen.has(o.id)?'已收藏':o.area)+'<br>'+G.clues[o.id].bonus+'</p>').join('');
- modal('夜航纪念物',list+'<small>面向闪光点靠近互动，永久生效。集齐后赢下破晓港可解锁隐藏结局。<br>已解锁：'+(save.endings.map(id=>G.endings[id][1]).join(' · ')||'暂无结局')+'</small>',[['收好手册'],['查看规则',menu]]);
+ const list=objects.slice(1).map(o=>'<p><b>'+G.clues[o.id].name+'</b>　'+(seen.has(o.id)?'已收藏<br>'+G.clues[o.id].body:o.area)+'<br>'+G.clues[o.id].bonus+'</p>').join('');
+ modal('夜航纪念物',list+'<small>面向闪光点靠近互动，永久生效。集齐后赢下破晓港可解锁隐藏结局。<br>已解锁：'+(save.endings.map(id=>G.endings[id][1]).join(' · ')||'暂无结局')+'</small>',[['收好手册'],['车票背面',travelLog],['查看规则',menu]]);
 }
 function record(){
  const g=game;
  const log=g?.history.filter(r=>!transition||r!==g.result).map((r,i)=>
    '<p><b>第 '+(i+1)+' 轮　'+r.you+' : '+r.her+'</b>　'+(r.swap?'越轨换杯 · ':'')+(r.chain.map(x=>G.cards[x].name).join(' → ')||'不出牌')+'<br>你 · '+r.stock[r.i].name+' '+fmt(r.a)+'　流萤 · '+r.stock[r.j].name+' '+fmt(r.b)+'</p>').reverse().join('');
- const text=g?'<p><b>'+G.stops[g.route].name+' · '+G.stops[g.route].rule+'</b><br>本单：'+g.stock.map(d=>d.name+' '+fmt(d.power)).sort().join('、')+'。<br>本局 '+g.round+' / '+g.maxRounds+' 轮 · 回收 '+g.dust+' 星屑，结束时入账。</p>':'';
+ const text=g?'<p><b>'+G.stops[g.route].name+' · '+G.stops[g.route].acts[g.act].slice(0,2).join(' · ')+'</b><br>本单：'+g.stock.map(d=>d.name+' '+fmt(d.power)).sort().join('、')+'。<br>本局 '+g.round+' / '+g.maxRounds+' 轮 · 回收 '+g.dust+' 星屑，结束时入账。<br>天赋：'+(g.skills.map(id=>G.skills[id].join(' · ')).join('、')||'暂无')+'</p>':'';
  modal('牌谱与记录',text+'<p>'+G.drinks.map(d=>{
-  const c=G.cards[d.card];return '<b>'+d.name+' '+fmt(d.power)+'</b> → '+c.name+'　TP '+(d.tp||1)+' · '+(d.special?'特殊追加「'+G.cards[d.special].name+'」 · ':'')+(d.card==='aegis'?'本杯 −'+(seen.has('letter')?5:4):c.info);
+  return '<b>'+d.name+' '+fmt(d.power)+'</b>　TP '+d.tp+' · '+d.draw.map(([id,w])=>G.cards[id].name+w+'%').join(' / ')+(d.special?'，追加「'+G.cards[d.special].name+'」':'');
  }).join('<br>')+'</p><p>醉意是门槛，不消耗。点火立即生效，不能用它直接触线。尾迹首张 +2，接在任意牌后共 +4。超燃只翻倍她的杯面，再算双方其他加减，最低为 0。</p>'+
  (log||''),[['继续'],['玩法说明',menu]]);
 }
 function menu(){
  const actions=[['继续'],['牌谱与记录',record],['纪念物',journal]];
+ if(save.letterRead)actions.push(['车票背面',travelLog]);
  if(phase==='explore')actions.push(['回到入口',()=>explore(true)]);
  if(phase!=='intro')actions.push(['标题画面',()=>modal('返回标题？','<p>将结束对局。本局尚未结算的星屑不会保留。</p>',[['取消'],['返回标题',()=>{
-   game=null;transition=null;started=false;actor.act();setPhase('intro');compose();
+   game=null;transition=null;seat=motion=null;root.classList.remove('seated');started=false;actor.act();setPhase('intro');compose();
  }]])]);
  if(game||phase==='welcome')actions.splice(3,0,['离座',()=>modal('要离开吧台吗？','<p>当前对局不会保存。已结算的奖励与收藏仍在。</p>',[['继续'],['确认离座',leave]])]);
  const settings='<div class="audio-settings"><label><span>背景音乐</span><input id="music-volume" type="range" min="0" max="100" value="'+Math.round(audioPrefs.music*100)+'" aria-label="背景音乐音量"></label><label><span>提示音</span><input id="sfx-volume" type="range" min="0" max="100" value="'+Math.round(audioPrefs.sfx*100)+'" aria-label="提示音音量"></label></div>';
- modal('夜航手册','<p><b>目标</b>　六轮内设法让流萤先达到醉意上限。你先触线就输，同时触线算平局；六轮后无人触线，按双方距离各自上限的比例判定。</p>'+
- '<p><b>① 挑单</b>　先看三杯的醉意和附送的牌。不合适可以换单。洗杯会隐藏新杯，留杯始终明放中间。</p>'+
- '<p><b>② 连打</b>　达到牌面要求就能出牌，醉意不会被扣掉。先看流萤的动作，再决定要不要连打。她也会防守、反击，尽量避开强烈的留杯。</p>'+
+ modal('夜航手册','<p><b>目标</b>　五站，每站两场。先让流萤达到醉意上限。你先触线就输，同时触线算平局；轮满无人触线，按双方距离各自上限的比例判定。</p>'+
+ '<p><b>① 挑单</b>　先看三杯的醉意和 TP。不合适可以换单。洗杯会隐藏新杯，留杯始终明放中间。</p>'+
+ '<p><b>② 连打</b>　达到牌面要求就能出牌，醉意不会被扣掉。先看流萤的动作，再决定要不要连打。她也会防守、反击。</p>'+
  '<p><b>③ 碰杯</b>　点杯即自取。只有打出引航后，下一次点杯才是给她。她从剩余杯中选一杯，两人同时结算。杯下是预计增量，红色表示可能触线。</p>'+
  '<p><b>越轨</b>　醉意达到 14 后，每局可在双方选定、三杯揭晓时，将自己的杯与余杯交换一次。流萤的杯不再变动。</p>'+
- '<p><b>④ 留杯</b>　你喝什么就抽什么，空手多补点火，满 5 张替换最左牌。没喝的一杯能留到下轮升温（最高 12），也可回收 1 星屑，正常结束才入账。</p>'+
- '<p><b>探索</b>　'+(touch?'左摇杆移动，右侧拖动环视。':'WASD 移动，鼠标环视，E 交互。M 手册，1 / 2 / 3 点杯。')+' 寻找三处闪光点，或在入座时用星屑强化杯托。</p>'+
- '<small>流萤 · 模型编辑：神帝宇　/　模型版权：miHoYo<br>本地非商业体验 · 人物为预渲染 2D 画面</small>'+settings,actions);
+ '<p><b>④ 留杯</b>　按饮品概率抽牌，空手多补点火，满 5 张替换最左牌（信标为 6 张）。没喝的一杯能留到下轮（−3 至 12），也可回收 1 星屑，正常结束才入账。</p>'+
+ '<p><b>⑤ 天赋</b>　每攒满 3 TP，可从三个天赋中选一个，每场最多两项。赢下上半场后自动保存车票，下半场可另选补给。</p>'+
+ '<p><b>探索</b>　'+(touch?'左摇杆移动，右侧拖动环视。':'WASD 移动，鼠标环视，E 交互，F 次要动作。M 手册，1 / 2 / 3 点杯。')+' 寻找三处闪光点，或在入座时用星屑强化杯托。</p>'+
+ '<small>流萤 · 模型编辑：神帝宇　/　模型版权：miHoYo<br>受邀体验 · 人物为预渲染 2D 画面</small>'+settings,actions);
  $('#music-volume').oninput=e=>{audioPrefs.music=Number(e.target.value)/100;saveAudioPrefs();changeBgmVolume()};
  $('#sfx-volume').oninput=e=>{audioPrefs.sfx=Number(e.target.value)/100;saveAudioPrefs()};
 }
@@ -520,9 +672,12 @@ function menu(){
 function compose(){
  const aspect=innerWidth/innerHeight,portrait=aspect<=1;
  camera.aspect=aspect;camera.clearViewOffset();
- const title=phase==='intro'||phase==='ending',close=phase==='welcome';
+ const title=phase==='intro'||phase==='ending',close=phase==='welcome'||phase==='opening';
  const spaced=phase==='table';
- if(phase==='explore'){
+ if(phase==='opening'&&beat<3){
+  const [x,y,z,angle,tilt]=introShots[beat].camera;
+  camera.fov=portrait?70:55;camera.position.set(x,y,z);camera.rotation.set(tilt,angle,0,'YXZ');
+ }else if(phase==='explore'){
   camera.fov=portrait?75:64;camera.rotation.set(pitch,yaw,0,'YXZ');
  }else{
   let h=spaced?(portrait?1.46:1.32):close?(portrait?1.06:.866):portrait?1.3:.98;
@@ -546,10 +701,10 @@ function loop(now){
  const dt=Math.min((now-last)/1000,.105);last=now;
  const t=now/1000;
  if(phase==='explore'&&!$('#panel').open){
-  walk(dt);camera.rotation.set(pitch,yaw,0,'YXZ');interaction(currentFocus());
+  if(motion)moveSeat(dt);else walk(dt);camera.rotation.set(pitch,yaw,0,'YXZ');interaction(currentFocus());
  }
  if(transition&&!$('#panel').open)frame(dt);
- actor.update(camera,t,dt,phase!=='explore');
+ actor.update(camera,t,dt,phase!=='explore'&&(phase!=='opening'||beat===3));
  room.update(t,seen,phase!=='explore');
  renderer.render(scene,camera);
 }
@@ -558,12 +713,18 @@ function stickMove(e){
  axis={x:dx*m/lim,y:dy*m/lim};$('#knob').style.transform='translate('+dx*m+'px,'+dy*m+'px)';
 }
 function turn(x,y,factor){
- yaw-=x*factor;pitch=T.MathUtils.clamp(pitch-y*factor,-1.21,1.17);
+ if(motion)return;
+ yaw-=x*factor;
+ if(seat?.booth)yaw=T.MathUtils.clamp(yaw,seat.yaw-1.85,seat.yaw+1.85);
+ pitch=T.MathUtils.clamp(pitch-y*factor,-1.21,1.17);
 }
 function bind(){
- addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);compose()});
- $('#enter-button').onclick=()=>{unlockBgm();explore(true)};$('#quick').onclick=()=>{unlockBgm();sit(true)};
- $('#action').onclick=inspect;$('#journal').onclick=journal;
+ addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);compose();if(transition)frame(0)});
+ $('#prologue-button').onclick=()=>prologue(false);
+ $('#enter-button').onclick=()=>enterGame(false);
+ $('#quick').onclick=()=>enterGame(true);
+ $('#fast-forward').onclick=()=>finishIntro();
+ $('#action').onclick=()=>inspect();$('#secondary').onclick=()=>inspect(true);$('#journal').onclick=journal;
  $('#music').setAttribute('aria-pressed',String(audioPrefs.musicOn));
  $('#sound').setAttribute('aria-pressed',String(audioPrefs.sfxOn));
  $('#music').onclick=()=>{audioPrefs.musicOn=!audioPrefs.musicOn;saveAudioPrefs();$('#music').setAttribute('aria-pressed',String(audioPrefs.musicOn));if(audioPrefs.musicOn)unlockBgm();else stopBgm();toast(audioPrefs.musicOn?'背景音乐已开启':'背景音乐已关闭')};
@@ -577,7 +738,8 @@ function bind(){
   if($('#panel').open)return;
   if(phase==='explore'&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(e.code)){keys.add(e.code);e.preventDefault()}
   if(e.repeat)return;
-  if(e.code==='KeyE'&&phase==='explore')inspect();
+  if(phase==='opening'&&e.code==='Escape'){finishIntro();return}
+  if(phase==='explore'&&(e.code==='KeyE'||e.code==='KeyF'))inspect(e.code==='KeyF');
   if(e.code==='KeyM')menu();
   if(e.code==='Escape'&&game?.pending&&G.cancel(game))drawTable();
   if(e.code==='Space'&&transition){e.preventDefault();transition.elapsed=transition.duration}
@@ -587,9 +749,9 @@ function bind(){
  document.addEventListener('visibilitychange',()=>{if(document.hidden)bgmDecks.forEach(a=>a.pause());else if(bgmUnlocked&&audioPrefs.musicOn)syncBgm()});
  const canvas=renderer.domElement;
  document.addEventListener('mousemove',e=>{if(phase==='explore'&&document.pointerLockElement===canvas)turn(e.movementX,e.movementY,.0022)});
- canvas.addEventListener('click',()=>{if(!touch&&phase==='explore'){if(document.pointerLockElement&&target)inspect();else if(!document.pointerLockElement)lock()}});
+ canvas.addEventListener('click',()=>{if(!touch&&phase==='explore'){if(document.pointerLockElement&&target&&!seat)inspect();else if(!document.pointerLockElement)lock()}});
  canvas.addEventListener('pointerdown',e=>{
-   if(phase==='explore'&&!document.pointerLockElement&&(!touch||e.clientX>innerWidth*.31)){
+   if(phase==='explore'&&!document.pointerLockElement&&(seat||!touch||e.clientX>innerWidth*.31)){
     lookPointer=e.pointerId;lastLook={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
    }
  });
