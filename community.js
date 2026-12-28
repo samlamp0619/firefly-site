@@ -44,6 +44,9 @@
     hint: document.getElementById("comm-hint"),
     more: document.getElementById("comm-more"),
     count: document.getElementById("comm-count"),
+    imgBtn: document.getElementById("comm-img-btn"),
+    imgInput: document.getElementById("comm-file"),
+    imgPreview: document.getElementById("comm-img-preview"),
     sortBtns: Array.from(document.querySelectorAll(".comm-sort-btn")),
   };
 
@@ -53,6 +56,11 @@
   let posting = false;
   let sort = "new";                       // new | hot
   const openComments = new Set();
+
+  /* 发帖配图 */
+  const MAX_IMAGES = 4;
+  const pendingImages = [];               // 已上传成功的图片 { url, name }
+  let uploading = 0;
 
   /* ---------- 工具 ---------- */
 
@@ -90,6 +98,124 @@
     el.hint.className = "comm-hint" + (kind ? " is-" + kind : "");
   }
 
+  /* ---------- 发帖配图 ---------- */
+
+  function readFileDataURL(file) {
+    return new Promise((resolve, reject) => {
+      const fr = new FileReader();
+      fr.onload = () => resolve(String(fr.result || ""));
+      fr.onerror = () => reject(new Error("读取图片失败"));
+      fr.readAsDataURL(file);
+    });
+  }
+
+  function loadImageEl(src) {
+    return new Promise((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error("这张图片打不开"));
+      img.src = src;
+    });
+  }
+
+  /* 最长边压到 1600 再转 JPEG；GIF 保留原图（会动） */
+  async function compressImage(file) {
+    const raw = await readFileDataURL(file);
+    const isGif = file.type === "image/gif" || /\.gif$/i.test(file.name || "");
+    if (isGif) return { data: raw, name: file.name || "image.gif" };
+
+    const img = await loadImageEl(raw);
+    const w0 = img.naturalWidth || img.width;
+    const h0 = img.naturalHeight || img.height;
+    if (!w0 || !h0) throw new Error("图片尺寸读不到");
+
+    const max = 1600;
+    const scale = Math.min(1, max / Math.max(w0, h0));
+    const w = Math.max(1, Math.round(w0 * scale));
+    const h = Math.max(1, Math.round(h0 * scale));
+
+    const canvas = document.createElement("canvas");
+    canvas.width = w;
+    canvas.height = h;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) throw new Error("这个浏览器不支持压缩图片");
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, w, h);
+    ctx.drawImage(img, 0, 0, w, h);
+    const data = canvas.toDataURL("image/jpeg", 0.85);
+    return { data, name: (file.name || "image").replace(/\.[^.]+$/, "") + ".jpg" };
+  }
+
+  function renderImagePreview() {
+    if (!el.imgPreview) return;
+    el.imgPreview.hidden = !pendingImages.length;
+    el.imgPreview.innerHTML = pendingImages.map((p, i) =>
+      '<div class="comm-img-item">' +
+        '<img src="' + esc(p.url) + '" alt="" loading="lazy" decoding="async" />' +
+        '<button type="button" class="comm-img-remove" data-remove-img="' + i + '" aria-label="移除图片">×</button>' +
+      '</div>'
+    ).join("");
+  }
+
+  async function addImages(files) {
+    if (!files.length) return;
+    const room = MAX_IMAGES - pendingImages.length;
+    if (room <= 0) return setHint("最多放 " + MAX_IMAGES + " 张图片", "err");
+
+    const chosen = files.slice(0, room);
+    let errMsg = files.length > room
+      ? "最多放 " + MAX_IMAGES + " 张图片，只取了前 " + room + " 张"
+      : "";
+
+    uploading += chosen.length;
+    if (el.send) el.send.disabled = true;
+    for (let i = 0; i < chosen.length; i++) {
+      setHint("图片上传中（" + (i + 1) + "/" + chosen.length + "）…");
+      try {
+        const file = chosen[i];
+        if (!file.type || !file.type.startsWith("image/")) throw new Error("只能选图片文件");
+        const prepared = await compressImage(file);
+        const r = await api("/api/upload", {
+          method: "POST", headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ data: prepared.data, name: prepared.name }),
+        });
+        if (r.type !== "image") throw new Error("上传结果不是图片");
+        pendingImages.push({ url: r.url, name: r.name || "" });
+      } catch (err) {
+        errMsg = (err && err.message) || "图片上传失败";
+      }
+    }
+    uploading = Math.max(0, uploading - chosen.length);
+    if (el.send) el.send.disabled = false;
+    renderImagePreview();
+    if (errMsg) setHint(errMsg, "err");
+    else if (pendingImages.length) setHint("已添加 " + pendingImages.length + " 张图片", "ok");
+    else setHint("");
+  }
+
+  if (el.imgBtn && el.imgInput) {
+    el.imgBtn.addEventListener("click", () => {
+      if (uploading) return;
+      el.imgInput.click();
+    });
+    el.imgInput.addEventListener("change", () => {
+      const files = Array.prototype.slice.call(el.imgInput.files || []);
+      el.imgInput.value = "";
+      if (files.length) addImages(files);
+    });
+  }
+
+  if (el.imgPreview) {
+    el.imgPreview.addEventListener("click", e => {
+      const btn = e.target.closest("[data-remove-img]");
+      if (!btn) return;
+      const i = Number(btn.dataset.removeImg);
+      if (i >= 0 && i < pendingImages.length) pendingImages.splice(i, 1);
+      renderImagePreview();
+      if (!pendingImages.length) setHint("");
+    });
+  }
+
   /* ---------- 渲染 ---------- */
 
   /* 头像：有就用图，没有就用用户名首字做占位。
@@ -100,6 +226,20 @@
     }
     const initial = String(name || "?").trim().slice(0, 1) || "?";
     return '<span class="comm-avatar is-ph" aria-hidden="true">' + esc(initial) + '</span>';
+  }
+
+  function postImagesHtml(images) {
+    const list = (Array.isArray(images) ? images : [])
+      .filter(u => typeof u === "string" && /^\/uploads\/files\/[0-9a-f]{20}\.(?:jpg|jpeg|png|gif|webp)$/i.test(u))
+      .slice(0, MAX_IMAGES);
+    if (!list.length) return "";
+    return '<div class="comm-images" data-count="' + list.length + '">' +
+      list.map(u =>
+        '<a class="comm-img" href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' +
+          '<img src="' + esc(u) + '" alt="帖子图片" loading="lazy" decoding="async" />' +
+        '</a>'
+      ).join("") +
+      '</div>';
   }
 
   function postHtml(p, opts) {
@@ -117,7 +257,8 @@
           '<time class="comm-time">' + esc(timeText(p.ts)) + '</time>' +
           (p.mine && !compact ? '<button type="button" class="comm-del" data-del="post">删除</button>' : '') +
         '</header>' +
-        '<p class="comm-body">' + esc(p.body) + '</p>' +
+        (p.body && String(p.body).trim() ? '<p class="comm-body">' + esc(p.body) + '</p>' : '') +
+        postImagesHtml(p.images) +
         '<footer class="comm-foot">' +
           '<button type="button" class="comm-btn comm-like' + (p.liked ? " is-on" : "") + '" data-act="like">' +
             '<span class="comm-heart">' + (p.liked ? "♥" : "♡") + '</span>' +
@@ -392,8 +533,11 @@
     el.send.addEventListener("click", async () => {
       if (posting) return;
       if (!me) return requireLogin();
+      if (uploading) return setHint("图片还在上传，稍等…", "err");
       const text = el.input.value.trim();
-      if (text.length < 2) return setHint("多写几个字吧", "err");
+      const images = pendingImages.map(p => p.url);
+      if (!text && !images.length) return setHint("写点什么或者放几张图片吧", "err");
+      if (text && text.length < 2) return setHint("多写几个字吧", "err");
 
       posting = true;
       el.send.disabled = true;
@@ -402,9 +546,11 @@
       try {
         await api("/api/community-posts", {
           method: "POST", headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ body: text }),
+          body: JSON.stringify({ body: text, images }),
         });
         el.input.value = "";
+        pendingImages.length = 0;
+        renderImagePreview();
         sort = "new";
         el.sortBtns.forEach(b => b.classList.toggle("is-active", b.dataset.sort === "new"));
         loadFeed(true);

@@ -96,6 +96,7 @@ export async function onRequestGet(context) {
       id: p.id,
       ts: p.ts,
       body: p.body,
+      images: Array.isArray(p.images) ? p.images.filter(u => typeof u === "string").slice(0, 4) : [],
       likeCount,
       commentCount: Number(p.commentCount) || 0,
       status: reviewStateOf(p),

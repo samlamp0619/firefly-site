@@ -65,11 +65,14 @@
       <!-- 发帖框（登录后才显示） -->
       <div class="comm-composer" id="comm-composer" hidden>
         <textarea id="comm-input" maxlength="1000" rows="4"
-          placeholder="说点什么吧～ 聊聊流萤、聊聊翻唱都行（最多 1000 字）"></textarea>
+          placeholder="说点什么吧～ 聊聊流萤、聊聊翻唱都行，也可以配图（最多 4 张）"></textarea>
         <div class="comm-composer-bar">
+          <button type="button" class="btn btn-ghost comm-img-btn" id="comm-img-btn">＋ 图片</button>
+          <input type="file" id="comm-file" accept="image/*" multiple hidden />
           <span class="comm-hint" id="comm-hint" role="status"></span>
           <button type="button" class="btn btn-primary comm-send" id="comm-send">发布</button>
         </div>
+        <div class="comm-img-preview" id="comm-img-preview" hidden></div>
       </div>
 
       <!-- 没登录时的提示 -->

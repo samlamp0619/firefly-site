@@ -25,6 +25,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, "..");
 const WEB_PORT = Number(process.env.WEB_PORT) || 9040;
 const API_PORT = Number(process.env.API_PORT) || 3000;
+const UPLOADS_ROOT = path.resolve(process.env.SAMLAMP_UPLOADS || path.join(ROOT, ".dev-data", "uploads"));
 
 let backend = null;
 if (process.env.NO_BACKEND !== "1") {
@@ -35,7 +36,7 @@ if (process.env.NO_BACKEND !== "1") {
     {
       cwd: ROOT,
       stdio: "inherit",
-      env: { ...process.env, PORT: String(API_PORT), SAMLAMP_DB: dbPath },
+      env: { ...process.env, PORT: String(API_PORT), SAMLAMP_DB: dbPath, SAMLAMP_UPLOADS: UPLOADS_ROOT },
     }
   );
   backend.on("exit", code => {
@@ -91,13 +92,19 @@ const server = http.createServer((req, res) => {
   if (req.url.startsWith("/api/")) return proxyApi(req, res);
 
   let urlPath = decodeURIComponent(req.url.split("?")[0]);
-  if (urlPath === "/") urlPath = "/index.html";
+  let baseRoot = ROOT;
+  if (urlPath.startsWith("/uploads/")) {
+    baseRoot = UPLOADS_ROOT;
+    urlPath = urlPath.slice("/uploads".length);
+  } else if (urlPath === "/") {
+    urlPath = "/index.html";
+  }
 
   const candidates = [urlPath, urlPath + ".html", path.join(urlPath, "index.html")];
   let hit = null;
   for (const rel of candidates) {
-    const abs = path.resolve(path.join(ROOT, rel));
-    if (!abs.toLowerCase().startsWith(ROOT.toLowerCase())) continue;
+    const abs = path.resolve(path.join(baseRoot, rel));
+    if (!abs.toLowerCase().startsWith(baseRoot.toLowerCase())) continue;
     try {
       if (fs.statSync(abs).isFile()) { hit = abs; break; }
     } catch { /* 试下一个 */ }

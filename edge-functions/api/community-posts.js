@@ -18,8 +18,31 @@ const STORE = "community";
 const AUTH_STORE = "users";
 const TOKEN_SHA256 = "dff03f44f4ce6b75c28bad292ce98ffafea8dfd95a951140e10dea8a1e10c67b";
 const MAX_BODY = 1000;
+const MAX_IMAGES = 4;
 const FEED_LIMIT = 12;
 const POST_COOLDOWN_MS = 60 * 1000;     // 同一人 1 分钟只能发 1 条
+
+/* 只接受本站 /api/upload 产出的图片地址（20 位内容哈希 + 扩展名） */
+const IMAGE_URL_RE = /^\/uploads\/files\/[0-9a-f]{20}\.(?:jpg|jpeg|png|gif|webp)$/i;
+
+function parseImages(raw) {
+  if (raw == null) return { ok: true, list: [] };
+  if (!Array.isArray(raw)) return { ok: false, error: "图片参数不对" };
+  if (raw.length > MAX_IMAGES) return { ok: false, error: "最多放 " + MAX_IMAGES + " 张图片" };
+  const list = [];
+  for (const item of raw) {
+    if (typeof item !== "string") return { ok: false, error: "图片地址不合法" };
+    const url = item.trim();
+    if (!IMAGE_URL_RE.test(url)) return { ok: false, error: "图片地址不合法" };
+    if (!list.includes(url)) list.push(url);
+  }
+  return { ok: true, list };
+}
+
+function imagesOf(p) {
+  if (!Array.isArray(p && p.images)) return [];
+  return p.images.filter(u => typeof u === "string" && IMAGE_URL_RE.test(u)).slice(0, MAX_IMAGES);
+}
 
 const enc = new TextEncoder();
 
@@ -227,6 +250,7 @@ async function feed(context, store) {
       name: p.name,
       sid: p.sid,
       body: p.body,
+      images: imagesOf(p),
       likeCount,
       commentCount: Number(p.commentCount) || 0,
       liked,
@@ -262,8 +286,12 @@ async function create(context, store) {
   try { body = await context.request.json(); } catch { return json({ ok: false, error: "刚才那下没成，再试一次" }, 400); }
 
   const text = clean(body.body, MAX_BODY);
-  if (!text) return json({ ok: false, error: "内容不能为空" }, 400);
-  if (text.length < 2) return json({ ok: false, error: "多写几个字吧" }, 400);
+  const parsedImages = parseImages(body.images);
+  if (!parsedImages.ok) return json({ ok: false, error: parsedImages.error }, 400);
+  const images = parsedImages.list;
+
+  if (!text && !images.length) return json({ ok: false, error: "写点什么或者放几张图片吧" }, 400);
+  if (text && text.length < 2) return json({ ok: false, error: "多写几个字吧" }, 400);
 
   /* 频率限制 */
   const rlKey = "rl/" + me.uid + ".json";
@@ -279,7 +307,7 @@ async function create(context, store) {
   const post = {
     id, ts: now,
     regId: me.uid, name: me.name || "匿名", sid: me.sid || "",
-    body: text, commentCount: 0,
+    body: text, images, commentCount: 0,
     /* 先挂 pending：作者自己看得到，别人等审查过了才看得到 */
     status: "pending",
   };
@@ -293,7 +321,7 @@ async function create(context, store) {
   scheduleReview(store, postKey, text);
 
   return json({ ok: true, post: {
-    id, ts: now, name: post.name, sid: post.sid, body: text,
+    id, ts: now, name: post.name, sid: post.sid, body: text, images,
     likeCount: 0, commentCount: 0, liked: false, mine: true, status: "pending",
   } });
 }

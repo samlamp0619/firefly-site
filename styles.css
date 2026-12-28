@@ -5066,3 +5066,70 @@ body.is-offline .offline-banner { display: flex !important; }
 .footer-beian .beian-sep { margin: 0 8px; opacity: 0.6; }
 .footer-beian .beian-police { display: inline-flex; align-items: center; gap: 4px; }
 .footer-beian .beian-police img { width: 16px; height: 16px; flex: 0 0 auto; }
+/* ============================================================
+   社区 · 发帖配图
+   ============================================================ */
+.comm-composer-bar { justify-content: flex-start; }
+.comm-composer-bar .comm-hint { flex: 1; }
+.comm-composer-bar .comm-send { margin-left: auto; }
+.comm-img-btn { flex: 0 0 auto; }
+.comm-composer input[type="file"] { display: none; }
+
+.comm-img-preview {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 10px;
+  margin: -8px 0 18px;
+}
+.comm-img-preview[hidden] { display: none; }
+.comm-img-item {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(127, 127, 127, 0.14);
+  border: 1px solid rgba(127, 127, 127, 0.25);
+}
+.comm-img-item img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.comm-img-remove {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  font-size: 16px;
+  line-height: 24px;
+  text-align: center;
+  cursor: pointer;
+}
+
+.comm-images {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0 0 12px;
+}
+.comm-images[data-count="1"] { grid-template-columns: minmax(0, 1fr); max-width: 420px; }
+.comm-images[data-count="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.comm-images[data-count="3"] .comm-img:first-child { grid-column: span 2; }
+.comm-img {
+  display: block;
+  aspect-ratio: 4 / 3;
+  overflow: hidden;
+  border-radius: 10px;
+  background: rgba(127, 127, 127, 0.14);
+  border: 1px solid rgba(127, 127, 127, 0.2);
+}
+.comm-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.comm-img:hover img { opacity: 0.92; }
+.comm-post.is-compact .comm-images { max-width: 360px; }
+
+@media (max-width: 640px) {
+  .comm-img-preview { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .comm-images[data-count="1"] { max-width: 100%; }
+}
