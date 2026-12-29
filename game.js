@@ -3,6 +3,7 @@ import {lounge,objects,seats} from './assets/game/lounge.js';
 import {loadActor} from './assets/game/actor.js';
 import {souvenirs} from './assets/game/souvenirs.js';
 import * as G from './assets/game/tasting.js';
+import * as Q from './assets/game/graphics.js';
 const $=s=>document.querySelector(s),root=document.body,world=$('#world'),touch=matchMedia('(pointer:coarse)').matches||innerWidth<760;
 let renderer,scene,camera,room,actor,last=performance.now(),yaw=0,pitch=0,started=false,joystick=null,lookPointer=null,lastLook=null,axis={x:0,y:0},keys=new Set(),seen=new Set(),target=null,game=null,phase='intro',audio=null,timer=0,endingTrack='',matchTrack='WELCOME SHOT';
 const audioKey='samlamp.night.audio.v1';
@@ -90,15 +91,89 @@ function blip(ok=true){
  if($('#sound').getAttribute('aria-pressed')!=='true')return;
  try{audio??=new AudioContext();const o=audio.createOscillator(),g=audio.createGain();o.type='sine';o.frequency.value=ok?630:255;g.gain.setValueAtTime(.024*audioPrefs.sfx,audio.currentTime);g.gain.exponentialRampToValueAtTime(.0001,audio.currentTime+.14);o.connect(g).connect(audio.destination);o.start();o.stop(audio.currentTime+.15)}catch{}
 }
-let props;
+let props,graphics=Q.loadGraphics(),limits,qualityEditor,nextRender=0,frames=0,sampleTime=0;
+function makeRenderer(antialias){
+ const r=new T.WebGLRenderer({antialias,powerPreference:'high-performance'});
+ r.outputColorSpace=T.SRGBColorSpace;r.toneMapping=T.ACESFilmicToneMapping;r.toneMappingExposure=1.08;
+ r.domElement.addEventListener('webglcontextrestored',()=>{
+   if(r===renderer&&room)applyGraphics(graphics);
+ });
+ return r;
+}
+function viewport(){
+ return {width:Math.max(1,innerWidth),height:Math.max(1,innerHeight),dpr:devicePixelRatio,touch,maxSide:limits.maxSide};
+}
+function resizeWorld(){
+ const v=viewport(),{ratio,w,h}=Q.resolution(graphics,v);
+ const canvas=renderer.domElement;
+ if(canvas.width!==w||canvas.height!==h||renderer.getPixelRatio()!==ratio){
+   renderer.setDrawingBufferSize(v.width,v.height,ratio);
+ }
+ nextRender=frames=sampleTime=0;
+ qualityEditor?.summary();
+}
+function releaseRenderer(previous){
+ // The WebGL antialias flag is immutable. Drop the old context's GPU
+ // allocations and disposal listeners, not the scene or the CPU images.
+ // Include temporarily detached portrait and panorama textures too.
+ const disposable=new Set([...room.textures,...actor.textures]);
+ scene.traverse(node=>{
+   if(node.geometry)disposable.add(node.geometry);
+   if(node.material){
+     disposable.add(node.material);
+     if(node.material.map)disposable.add(node.material.map);
+   }
+   if(node.shadow?.map){node.shadow.dispose();node.shadow.map=null}
+ });
+ for(const item of disposable)item.dispose();
+ previous.dispose();previous.forceContextLoss();
+}
+function applyGraphics(next){
+ if(next.aa!==graphics.aa){
+   const previous=renderer;
+   renderer=makeRenderer(next.aa);
+   world.replaceChildren(renderer.domElement);
+   releaseRenderer(previous);
+ }
+ graphics=next;limits=Q.deviceLimits(renderer);
+ resizeWorld();
+ room.quality(Q.effective(graphics,limits),renderer);
+ const monitor=$('#performance');
+ monitor.hidden=!graphics.monitor;monitor.textContent='';
+ $('#graphics').title='画质设置 · '+Q.names[Q.presetId(graphics)]+' · G';
+}
+function graphicsMenu(){
+ modal('画质设置','',[]);
+ const body=$('#content');
+ body.append($('#graphics-template').content.cloneNode(true));
+ qualityEditor=Q.editor(body,graphics,viewport,limits);
+ const cancel=()=>{$('#panel').close();lock()};
+ const apply=button('应用设置',()=>{
+   const draft=qualityEditor.read();
+   try{applyGraphics(draft)}catch(error){
+     console.error(error);
+     $('#quality-note').textContent='当前设备无法应用该配置，请降低画质后重试。';return;
+   }
+   cancel();
+   const label=Q.names[Q.presetId(graphics)];
+   try{
+     localStorage.setItem(Q.storageKey,JSON.stringify(graphics));
+     const {width,height}=renderer.domElement;
+     toast('画质 · '+label+'　'+width+' × '+height+(graphics.aa&&!limits.aa?'　设备未开启 MSAA':''));
+   }catch{toast('画质已应用，但无法保存到本机。')}
+ });
+ apply.id='apply-graphics';
+ $('#options').replaceChildren(apply,button('恢复默认',()=>qualityEditor.reset()),button('取消',cancel));
+ $('#graphics-form').onsubmit=e=>e.preventDefault();
+ $('#panel').scrollTop=0;
+}
 async function init(){
  $('#loading').hidden=false;
- renderer=new T.WebGLRenderer({antialias:true,powerPreference:'high-performance'});
- renderer.setPixelRatio(Math.min(devicePixelRatio||1,touch?1.2:1.55));renderer.setSize(innerWidth,innerHeight);
- renderer.outputColorSpace=T.SRGBColorSpace;renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;world.append(renderer.domElement);
+ renderer=makeRenderer(graphics.aa);world.append(renderer.domElement);
  scene=new T.Scene();scene.background=new T.Color(0x111024);scene.fog=new T.FogExp2(0x101022,.009);
  camera=new T.PerspectiveCamera(touch?53:51,innerWidth/innerHeight,.06,110);camera.rotation.order='YXZ';
  [room,actor]=await Promise.all([lounge(scene),loadActor(scene)]);
+ applyGraphics(graphics);
  scene.add(camera);
  props=souvenirs(camera,actor.portrait,G.stops.map(s=>s.name));
  props.stamp(G.stamps(save));
@@ -740,7 +815,7 @@ function menu(){
  }]])]);
  if(game||phase==='welcome')actions.splice(3,0,['离座',()=>modal('要离开吧台吗？','<p>当前对局不会保存。已结算的奖励与收藏仍在。</p>',[['继续'],['确认离座',leave]])]);
  const settings='<div class="audio-settings"><label><span>背景音乐</span><input id="music-volume" type="range" min="0" max="100" value="'+Math.round(audioPrefs.music*100)+'" aria-label="背景音乐音量"></label><label><span>提示音</span><input id="sfx-volume" type="range" min="0" max="100" value="'+Math.round(audioPrefs.sfx*100)+'" aria-label="提示音音量"></label></div>';
- if(phase==='opening')modal('序章 · 声音设置',settings,[['继续序章']]);
+ if(phase==='opening')modal('序章 · 设置',settings,[['继续序章']]);
  else modal('夜航手册','<p><b>目标</b>　五站，每站两场。先让流萤达到醉意上限。你先触线就输，同时触线算平局；轮满无人触线，按双方距离各自上限的比例判定。</p>'+
  '<p><b>① 挑单</b>　先看三杯的醉意和 TP。不合适可以换单。洗杯会隐藏新杯，留杯始终明放中间。</p>'+
  '<p><b>② 连打</b>　达到牌面要求就能出牌，醉意不会被扣掉。先看流萤的动作，再决定要不要连打。她也会防守、反击。</p>'+
@@ -750,6 +825,8 @@ function menu(){
  '<p><b>⑤ 天赋</b>　每攒满 3 TP，可从三个天赋中选一个，每场最多两项。赢下上半场后自动保存车票，下半场可另选补给。</p>'+
  '<p><b>探索</b>　'+(touch?'左摇杆移动，右侧拖动环视。':'WASD 移动，鼠标环视，E 交互，F 次要动作。M 手册，1 / 2 / 3 点杯。')+' 寻找三处闪光点，或在入座时用星屑强化杯托。</p>'+
  '<small>流萤 · 模型编辑：神帝宇　/　模型版权：miHoYo<br>受邀体验 · 人物为预渲染 2D 画面</small>'+settings,actions);
+ const display=button('画质设置',graphicsMenu,Q.names[Q.presetId(graphics)]+'　›');
+ display.id='display-menu';$('#content').prepend(display);
  $('#music-volume').oninput=e=>{audioPrefs.music=Number(e.target.value)/100;saveAudioPrefs();changeBgmVolume()};
  $('#sfx-volume').oninput=e=>{audioPrefs.sfx=Number(e.target.value)/100;saveAudioPrefs()};
 }
@@ -797,7 +874,11 @@ function compose(){
 }
 function loop(now){
  requestAnimationFrame(loop);
- const dt=Math.min((now-last)/1000,.105);last=now;
+ if(graphics.fps){
+   if(now+.5<nextRender)return;
+   nextRender=Q.frameDeadline(now,nextRender,graphics.fps);
+ }
+ const dt=T.MathUtils.clamp((now-last)/1000,0,.105);last=now;
  const t=now/1000;
  if(phase==='explore'&&!$('#panel').open){
   if(motion)moveSeat(dt);else walk(dt);camera.rotation.set(pitch,yaw,0,'YXZ');interaction(currentFocus());
@@ -810,6 +891,15 @@ function loop(now){
  actor.update(camera,t,dt,close);
  room.update(t,seen,phase!=='explore',close&&!mail);
  renderer.render(scene,camera);
+ if(graphics.monitor){
+   if(!sampleTime)sampleTime=now;
+   else frames++;
+   if(now-sampleTime>=600){
+     const {width,height}=renderer.domElement;
+     $('#performance').textContent=Math.round(frames*1000/(now-sampleTime))+' FPS · '+width+' × '+height;
+     sampleTime=now;frames=0;
+   }
+ }
 }
 function stickMove(e){
  const r=$('#move-stick').getBoundingClientRect(),dx=e.clientX-r.left-r.width/2,dy=e.clientY-r.top-r.height/2,lim=r.width*.34,n=Math.hypot(dx,dy),m=Math.min(1,lim/(n||1));
@@ -822,7 +912,8 @@ function turn(x,y,factor){
  pitch=T.MathUtils.clamp(pitch-y*factor,-1.21,1.17);
 }
 function bind(){
- addEventListener('resize',()=>{renderer.setSize(innerWidth,innerHeight);compose();if(transition)frame(0)});
+ addEventListener('resize',()=>{resizeWorld();compose();if(transition)frame(0)});
+ $('#graphics').onclick=graphicsMenu;
  $('#prologue-button').onclick=()=>prologue(false);
  $('#enter-button').onclick=()=>enterGame(false);
  $('#quick').onclick=()=>enterGame(true);
@@ -834,12 +925,14 @@ function bind(){
  $('#menu').onclick=menu;$('#book').onclick=record;
  $('#skip').onclick=()=>{if(!game?.guide||transition)return;game.guide=false;game.teaching=false;save.taught=true;persist();drawTable()};
  $('#panel').addEventListener('cancel',()=>{setTimeout(lock,0)});
+ $('#panel').addEventListener('close',()=>{if(!$('#panel').open)qualityEditor=null});
  $('#close').onclick=()=>{$('#panel').close();lock()};
 
  addEventListener('keydown',e=>{
   if($('#panel').open)return;
   if(phase==='explore'&&['KeyW','KeyA','KeyS','KeyD','ArrowUp','ArrowDown','ArrowLeft','ArrowRight','ShiftLeft','ShiftRight'].includes(e.code)){keys.add(e.code);e.preventDefault()}
   if(e.repeat)return;
+  if(e.code==='KeyG'&&!e.ctrlKey&&!e.altKey&&!e.metaKey){graphicsMenu();return}
   if(phase==='opening'&&e.code==='Escape'){e.preventDefault();return}
   if(phase==='explore'&&(e.code==='KeyE'||e.code==='KeyF'))inspect(e.code==='KeyF');
   if(e.code==='KeyM')menu();
@@ -848,21 +941,21 @@ function bind(){
   if(['Digit1','Digit2','Digit3'].includes(e.code)&&phase==='table')choose(Number(e.code.slice(-1))-1);
  });
  addEventListener('keyup',e=>keys.delete(e.code));addEventListener('blur',clearInput);
+ document.addEventListener('visibilitychange',()=>{nextRender=frames=sampleTime=0});
  document.addEventListener('visibilitychange',()=>{if(document.hidden)bgmDecks.forEach(a=>a.pause());else if(bgmUnlocked&&audioPrefs.musicOn)syncBgm()});
- const canvas=renderer.domElement;
- document.addEventListener('mousemove',e=>{if(phase==='explore'&&document.pointerLockElement===canvas)turn(e.movementX,e.movementY,.0022)});
- canvas.addEventListener('click',()=>{if(!touch&&phase==='explore'){if(document.pointerLockElement&&target&&!seat)inspect();else if(!document.pointerLockElement)lock()}});
- canvas.addEventListener('pointerdown',e=>{
+ document.addEventListener('mousemove',e=>{if(phase==='explore'&&document.pointerLockElement===renderer.domElement)turn(e.movementX,e.movementY,.0022)});
+ world.addEventListener('click',()=>{if(!touch&&phase==='explore'){if(document.pointerLockElement&&target&&!seat)inspect();else if(!document.pointerLockElement)lock()}});
+ world.addEventListener('pointerdown',e=>{
    if(phase==='explore'&&!document.pointerLockElement&&(seat||!touch||e.clientX>innerWidth*.31)){
-    lookPointer=e.pointerId;lastLook={x:e.clientX,y:e.clientY};canvas.setPointerCapture(e.pointerId);
+    lookPointer=e.pointerId;lastLook={x:e.clientX,y:e.clientY};renderer.domElement.setPointerCapture(e.pointerId);
    }
  });
- canvas.addEventListener('pointermove',e=>{
+ world.addEventListener('pointermove',e=>{
    if(e.pointerId===lookPointer&&phase==='explore'&&lastLook&&!document.pointerLockElement){
     turn(e.clientX-lastLook.x,e.clientY-lastLook.y,.0045);lastLook={x:e.clientX,y:e.clientY};
    }
  });
- canvas.addEventListener('lostpointercapture',e=>{if(e.pointerId===lookPointer)lookPointer=null});
+ world.addEventListener('lostpointercapture',e=>{if(e.pointerId===lookPointer)lookPointer=null});
  const stick=$('#move-stick');
  stick.addEventListener('pointerdown',e=>{joystick=e.pointerId;stick.setPointerCapture(e.pointerId);stickMove(e)});
  stick.addEventListener('pointermove',e=>{if(e.pointerId===joystick)stickMove(e)});

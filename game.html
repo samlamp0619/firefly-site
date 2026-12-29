@@ -30,6 +30,7 @@
     <header>
       <div id="brand"><i class="seal"></i><div><b id="zone">夜航酒馆</b><small id="zone-sub">THE NIGHT EXPRESS</small></div></div>
       <div class="tools">
+        <button id="graphics" class="round" title="画质设置 · G" aria-label="画质设置"><svg viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="14" rx="2"/><path d="M8 21h8M12 18v3M5 14l4-5 3 4 2-2 3 3"/><circle cx="17" cy="8" r="1"/></svg></button>
         <button id="music" class="round" title="背景音乐" aria-label="背景音乐" aria-pressed="true"><svg viewBox="0 0 24 24"><path d="M9 18V5l12-2v13M9 8l12-2"/><ellipse cx="6" cy="18" rx="3" ry="2.2"/><ellipse cx="18" cy="16" rx="3" ry="2.2"/><path class="mute" d="M3 3l18 18"/></svg></button>
         <button id="sound" class="round" title="提示音" aria-label="提示音" aria-pressed="false"><svg viewBox="0 0 24 24"><path d="M3 9h4l5-4v14l-5-4H3z M16 8q4 4 0 8 M19 5q7 7 0 14"/><path class="mute" d="M3 3l18 18"/></svg></button>
         <button id="menu" class="round" aria-label="手册与设置" title="手册与设置 · M"><svg viewBox="0 0 24 24"><path d="M4 5h16M4 12h16M4 19h16"/></svg></button>
@@ -87,6 +88,32 @@
       <button class="link" id="leave">返回酒馆 <span>›</span></button><button id="next" hidden></button>
     </div></section>
     <div id="toast" role="status"></div>
+    <output id="performance" aria-live="off" hidden></output>
+    <template id="graphics-template">
+      <form id="graphics-form" autocomplete="off">
+        <div class="quality-top"><strong id="grade"></strong><span id="resolution"></span></div>
+        <div class="grades" role="group" aria-label="画质预设">
+          <button type="button" data-preset="low">低</button>
+          <button type="button" data-preset="medium">中</button>
+          <button type="button" data-preset="high">高</button>
+          <button type="button" data-preset="ultra">极高</button>
+        </div>
+        <label class="quality-scale">渲染分辨率 <span id="scale-label"></span>
+          <input type="range" id="render-scale" name="scale" min="50" max="200" step="5">
+        </label>
+        <div id="quality-note"></div>
+        <div class="quality-grid">
+          <label>场景细节<select name="detail"></select></label>
+          <label>场景阴影<select name="shadow"></select></label>
+          <label>各向异性过滤<select name="filter"></select></label>
+          <label>星尘密度<select name="stars"></select></label>
+          <label>抗锯齿 · MSAA<input type="checkbox" name="aa"></label>
+          <label>灯光与窗影<input type="checkbox" name="lights"></label>
+          <label>帧率上限<select name="fps"></select></label>
+          <label>显示帧率和分辨率<input type="checkbox" name="monitor"></label>
+        </div>
+      </form>
+    </template>
     <dialog id="panel">
       <button class="round" id="close" aria-label="关闭">×</button>
       <div class="kicker">NIGHT EXPRESS　 /　 LOGBOOK</div>

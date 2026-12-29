@@ -23,6 +23,7 @@ button:disabled{cursor:default}
 #gate-submit{margin:10px auto 0;min-width:190px}
 #gate-submit:disabled{opacity:.6}
 canvas{display:block;touch-action:none;outline:none}
+#world canvas{width:100%;height:100%}
 .edges,#intro,#explore,#table{pointer-events:none}
 section button{pointer-events:auto}
 .edges{background:radial-gradient(ellipse at 50% 47%,transparent 43%,#06061726 69%,#040516ad 105%),linear-gradient(#0304148c,transparent 18%,transparent 79%,#08091688)}
@@ -375,9 +376,9 @@ body.seated .footnote,body.seated .reticle{display:none}
 body.seated #action{top:auto;bottom:max(4dvh,24px);left:50%}
 body.seated #action:has(+#secondary:not([hidden])){transform:translateX(calc(-100% - 5px))}
 body.seated #secondary{top:auto;bottom:max(4dvh,24px);transform:translateX(5px);min-height:44px}
-@media(min-aspect-ratio:1/1){#skip{right:calc(var(--side) + 161px)}}
-@media(max-width:860px) and (min-aspect-ratio:1/1){#skip{right:151px}}
-@media(max-width:630px) and (min-aspect-ratio:1/1){#skip{left:var(--side);right:auto}body:has(#skip:not([hidden])) #book{display:none}}
+@media(min-aspect-ratio:1/1){#skip{right:calc(var(--side) + 216px)}}
+@media(max-width:940px) and (min-aspect-ratio:1/1){#skip{right:228px}}
+@media(max-width:810px) and (min-aspect-ratio:1/1){#skip{left:var(--side);right:auto}body:has(#skip:not([hidden])) #book{display:none}}
 
 
 #prologue-button{display:flex;width:max-content;margin:12px 0 0}
@@ -432,4 +433,64 @@ body[data-phase=opening] #brand{visibility:hidden}
  .opening-caption{width:94vw;margin-bottom:2vh}
  #narrator{font-size:14px;line-height:1.45}
  #scene-id{font-size:11px}
+}
+
+/* Renderer settings. Keep UI at CSS resolution even when the scene scales. */
+#performance{position:absolute;z-index:3;left:9px;bottom:max(7px,env(safe-area-inset-bottom));font:11px/1.5 monospace;color:var(--mint);background:#080d1ed1;border-radius:5px;padding:2px 7px;pointer-events:none}
+#panel:has(#graphics-form){width:min(560px,94vw);padding:26px 32px 22px;max-height:94dvh}
+#panel:has(#graphics-form) #heading{font-size:26px;margin:9px 0 14px}
+#panel:has(#graphics-form) .actions{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:8px;margin-top:18px}
+#panel:has(#graphics-form) .actions button{padding:10px 5px;justify-content:center;white-space:nowrap}
+#panel:has(#graphics-form) .actions button:before{display:none}
+#graphics-form{font-size:14px;line-height:1.5;color:var(--paper)}
+.quality-top,.quality-scale,.quality-grid label{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.quality-top strong{color:var(--gold);letter-spacing:.12em}
+#resolution,#scale-label{font:15px/1.4 monospace;color:var(--mint)}
+.grades{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin:9px 0 17px}
+.grades button,.quality-grid select{color:var(--paper);border:1px solid #c8c4dc4a;border-radius:4px 10px;background:#0d1223}
+.grades button{padding:9px}
+.grades button[aria-pressed=true]{color:#251825;background:linear-gradient(120deg,#ffefc3,#e5b779);font-weight:bold;border-color:#fff2d1}
+.quality-scale{flex-wrap:wrap}
+.quality-scale input{margin:0;width:100%;height:22px;cursor:pointer;accent-color:var(--gold)}
+#quality-note{font-size:12px;color:var(--quiet);margin:3px 0 15px;min-height:18px}
+.quality-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 23px}
+.quality-grid label{border-top:1px solid #f9d08a29;min-height:50px;font-size:13px}
+.quality-grid input{height:18px;width:18px;accent-color:var(--mint);cursor:pointer;margin:0 4px}
+.quality-grid select{width:110px;height:33px;padding:0 4px;font-size:12px;cursor:pointer}
+#graphics-form :focus-visible{outline:2px solid var(--mint);outline-offset:2px}
+#display-menu{width:100%;justify-content:space-between;color:var(--gold);margin:0 0 14px}
+@media(max-width:520px){
+ #panel:has(#graphics-form){padding:21px 18px 16px}
+ .quality-grid{gap:0 14px}
+ .quality-grid label{align-items:stretch;flex-wrap:wrap;gap:5px;padding:8px 0;align-content:center}
+ .quality-grid select{width:100%}
+ .quality-grid label:has(input){align-items:center;flex-wrap:nowrap}
+ .quality-grid input{flex-shrink:0;margin-right:0}
+ #panel:has(#graphics-form) .actions button{font-size:13px}
+}
+@media(max-width:405px){
+ #brand small{display:none}
+ #brand .seal{width:31px;height:31px}
+ .tools{gap:5px}
+}
+@media(max-width:365px){#brand .seal{display:none}}
+/* The logbook keeps a graphics entry when a narrow table has no space
+   for all four shortcuts alongside the round and the active modifier. */
+@media(max-width:530px){
+ body[data-phase=table] #graphics{display:none}
+ body[data-phase=table] header{padding-inline:12px}
+ #route{left:94px;right:136px;transform:none}
+ #step{font-size:10px;letter-spacing:0}
+}
+@media(max-width:365px){
+ body[data-phase=table] .tools .round{width:30px;height:30px}
+ #route{left:85px;right:115px}
+ #number{font-size:12px}
+ #step{white-space:normal}
+}
+@media(max-width:600px) and (min-aspect-ratio:1/1){.tools{gap:6px}}
+@media(max-height:570px) and (min-aspect-ratio:1/1){
+ #panel:has(#graphics-form) .actions{position:sticky;bottom:-22px;background:#101526;padding:10px 0;margin:5px 0}
+ #panel:has(#graphics-form) .actions button{padding:6px}
+ .quality-grid label{min-height:42px}
 }
