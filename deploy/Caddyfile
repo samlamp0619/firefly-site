@@ -15,6 +15,12 @@ samlamp.top, www.samlamp.top {
 		}
 	}
 
+	# 旧 AstrBot 客户端会持续轮询；在入口直接结束，不访问 Node 和数据库。
+	handle /api/chat-bridge {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"ok":false,"error":"聊天桥已停用"}` 410
+	}
+
 	# 接口转给本机 Node，别缓存
 	handle /api/* {
 		reverse_proxy 127.0.0.1:3000 {
@@ -104,6 +110,12 @@ samlamp.top, www.samlamp.top {
 			roll_size 20mb
 			roll_keep 5
 		}
-		format console
+		# 旧脚本把令牌放在查询串中。保留请求计数和状态，不记录该接口的参数。
+		format filter {
+			wrap console
+			fields {
+				request>uri regexp ^/api/chat-bridge[?].*$ /api/chat-bridge
+			}
+		}
 	}
 }
