@@ -3,7 +3,7 @@ import { json, userRoute } from "../chat-http.js";
 import { atomic, ChatError, complete, day, field, loadConfig, read, write } from "../../server/chat-ai.mjs";
 import { reviewChat } from "../../server/review.mjs";
 
-const inFlight = new Set();
+import { greeting, inFlight, recordRound } from "../../server/chat-schedule.mjs";
 export function chatPolicy(user) {
   const verified = !!user?.verified;
   return { verified, paused: user?.chatPaused === true, limit: verified ? 300 : 15 };
@@ -25,6 +25,8 @@ export const onRequestPost = userRoute(async ({cfg, uid, user, body}) => {
     const round = Number(ctx.round) || 1;
     const fresh = ctx.contextId === cfg.contextId && Date.now() - Date.parse(ctx.updatedAt) < 86400000;
     const history = fresh && Array.isArray(ctx.messages) ? ctx.messages.slice(-24) : [];
+    const hello = greeting(uid,cfg,ctx);
+    if (hello && Date.now() - hello.ts < 86400000) history.push({role:"assistant",content:hello.text});
     function checkCurrent() {
       const current = read("users", "users/" + uid + ".json");
       if (!current || current.chatPaused || current.pwdAt !== user.pwdAt || loadConfig().revision !== cfg.revision ||
@@ -48,6 +50,7 @@ export const onRequestPost = userRoute(async ({cfg, uid, user, body}) => {
         round, count: (fresh ? Number(ctx.count) || 0 : 0) + 1, contextId: cfg.contextId,
         messages: history.slice(-24), updatedAt,
       });
+      recordRound(uid,cfg,ctx,Date.parse(updatedAt));
       write("chat", quotaKey, {count: used+1, day:today, updatedAt});
     });
     return json({ok:true, text:reply, remaining:limit-used-1, limit, verified});

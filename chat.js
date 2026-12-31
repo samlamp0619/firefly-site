@@ -671,14 +671,19 @@
     try { seen = Math.max(seen, Number(localStorage.getItem(key)) || 0); } catch {}
     try {
       const d = await api("/api/chat-broadcast?since=" + seen);
-      if (owner !== me) return;
+      if (owner !== me || document.hidden) return;
       for (const item of d.items) {
         if (!(item.ts > seen)) continue;
-        push("bot", item.text, { tag: "站内消息", time: new Date(item.ts).toLocaleString("zh-CN") });
+        push("bot", item.text, { tag: item.kind === "greeting" ? "流萤 · 留言" : "站内消息", time: new Date(item.ts).toLocaleString("zh-CN") });
         seen = item.ts;
       }
       cursors.set(key, seen);
-      localStorage.setItem(key, String(seen));
+      try { localStorage.setItem(key, String(seen)); } catch {}
+      if (d.unreadId) {
+        await api("/api/chat-broadcast", {method:"PUT", headers:{"Content-Type":"application/json"},
+          body:JSON.stringify({id:d.unreadId})});
+        if (owner === me && !document.hidden) window.SamLampUI?.postMessage("chat-read");
+      }
     } catch { /* 下次轮询再试，读取消息不会触发生成。 */ }
     finally { owner.loading = false; }
   }

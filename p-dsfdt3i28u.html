@@ -226,21 +226,21 @@
               <div class="ai-stack">
                 <div class="ai-actions">
                   <h3>自动消息</h3>
-                  <label class="ai-toggle"><input type="checkbox" id="auto-enabled" />定时发送</label>
+                  <label class="ai-toggle"><input type="checkbox" id="auto-enabled" />主动问候活跃用户</label>
                 </div>
                 <div class="ai-grid">
-                  <label class="ai-field">间隔（分钟）<input type="number" id="auto-interval" min="10" max="10080" /></label>
-                  <label class="ai-field">每日最多（次）<input type="number" id="auto-limit" min="1" max="24" /></label>
+                  <label class="ai-field">全站最短间隔（分钟）<input type="number" id="auto-interval" min="10" max="10080" /></label>
+                  <label class="ai-field">全站每日最多尝试（次）<input type="number" id="auto-limit" min="1" max="24" /></label>
                   <label class="ai-field">免打扰开始<select id="auto-start"></select></label>
                   <label class="ai-field">免打扰结束<select id="auto-end"></select></label>
                 </div>
-                <p class="ai-hint">按北京时间，起止相同则全天可发。首次发送从保存后计时，失败也占当日次数。</p>
+                <p class="ai-hint">北京时间，起止相同则全天可发。失败也计入全站次数；无人符合条件时不请求模型。</p>
               </div>
               <div class="ai-stack">
                 <label class="ai-field">自动消息提示词
                   <textarea id="auto-prompt" rows="4" maxlength="1500"></textarea>
                 </label>
-                <p class="ai-hint">面向所有有对话权限的登录用户，在对话页显示同一条消息，保留最近 20 条。不使用私人聊天记录。</p>
+                <p class="ai-hint">近 7 天成功聊满 3 轮后，随机等待 2–6 小时，再按全站间隔和免打扰时段单独发送。每人每天最多一次，未回复不连发。生成问候不使用聊天记录。</p>
                 <p class="ai-hint" id="auto-last"></p>
               </div>
             </div>

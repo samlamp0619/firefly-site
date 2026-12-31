@@ -37,7 +37,7 @@ test("direct chat", async t => {
   register(new URL("server/resolve-hook.mjs", root));
   const {db} = await import(new URL("server/store.js", root));
   const {read, write, day, loadConfig} = await import(new URL("server/chat-ai.mjs", root));
-  const {tick, scheduleStatus, broadcasts} = await import(new URL("server/chat-schedule.mjs", root));
+  const {tick, scheduleStatus, broadcasts, recordRound, inbox, markSeen} = await import(new URL("server/chat-schedule.mjs", root));
   const api = {};
   for (const id of routes) api[id] = await import(new URL("edge-functions/api/chat-" + id + ".js", root));
   const calls = [];
@@ -145,33 +145,110 @@ test("direct chat", async t => {
     assert.equal((await user("broadcast")).items.length, 1);
     assert.equal(calls.length, count);
   });
-  await t.test("Beijing quiet hours, daily cap, restart-safe dedup, no private messages, stop while in flight", async () => {
+  await t.test("activity is successful exchanges only; idle time is random and recorded", async () => {
+    const gkey = "greeting/" + uid + ".json";
+    assert.equal(read("chat",gkey).times.length,1); // previous round was cleared
+    await user("send",{text:"第二轮"});
+    assert.equal(read("chat",gkey).due,null);
+    await user("send",{text:"第三轮"});
+    const g = read("chat",gkey);
+    assert.equal(g.times.length,3);
+    assert.ok(g.due-g.times[2]>=7200000);
+    assert.ok(g.due-g.times[2]<=24*3600000);
+  });
+  await t.test("targeted only, all guards, quiet hours, dedup, retries, read receipts and no repeat", async () => {
     const a = {...config.autoMessage, enabled:true, intervalMinutes:10, dailyLimit:2};
     await save({autoMessage:a});
-    const at = Date.parse("2099-01-01T23:10:00+08:00");
-    const morning = Date.parse("2099-01-02T08:00:00+08:00");
-    const count = calls.length;
-    await tick(() => at);
-    assert.equal(scheduleStatus(loadConfig(), at).next, morning);
-    assert.equal(calls.length, count);
-    await Promise.all([tick(() => morning), tick(() => morning)]);
+    const cfg=loadConfig();
+    const at=Date.parse("2099-01-01T23:10:00+08:00");
+    const morning=Date.parse("2099-01-02T10:00:00+08:00");
+    const count=calls.length;
+    await tick(() => morning); // real exchanges expired
+    assert.equal(scheduleStatus(cfg,morning).next,null);
+    const seed=(id, t, n=3) => {
+      write("users","users/"+id+".json",{regId:id});
+      const initial={contextId:cfg.contextId,round:2,count:0};
+      for(let i=0;i<n;i++) {
+        const when=t-(n-1-i)*60000;
+        recordRound(id,cfg,initial,when);
+        db.prepare("UPDATE blobs SET updated=? WHERE store='chat' AND key=?").run(when,"greeting/"+id+".json");
+        write("chat","ctx/"+id+".json",{...initial,count:i+1,updatedAt:new Date(when).toISOString()});
+      }
+    };
+    const base=at-8*3600000;
+    seed("silent",base,2);
+    seed("paused",base);
+    write("users","users/paused.json",{regId:"paused",chatPaused:true});
+    seed("deleted",base);
+    db.prepare("DELETE FROM blobs WHERE store='users' AND key='users/deleted.json'").run();
+    seed("recent",morning-60*60000);
     await tick(() => morning);
-    assert.equal(calls.length, count+1);
-    assert.equal(calls.at(-1).body.messages.length, 2);
+    assert.equal(calls.length,count);
+    seed(uid,base);
+    const g=read("chat","greeting/"+uid+".json");
+    assert.ok(g.due-base>=7200000 && g.due-base<=21600000);
+    await tick(() => at);
+    assert.equal(scheduleStatus(cfg,at).next, morning-7200000);
+    assert.equal(calls.length,count);
+    await Promise.all([tick(() => morning),tick(() => morning)]);
+    assert.equal(calls.length,count+1);
+    assert.equal(calls.at(-1).body.messages.length,2);
     assert.ok(!JSON.stringify(calls.at(-1).body).includes("私聊内容"));
-    assert.equal(broadcasts(at).length, 1);
-    fail = true;
-    await tick(() => morning + 600000);
-    await tick(() => morning + 1200000);
-    fail = false;
-    assert.equal(calls.length, count+2);
-    const status = scheduleStatus(loadConfig(), morning + 1200000);
-    assert.match(status.error, /401/);
-    assert.equal(status.next, morning + 86400000);
-    beforeReply = () => save({enabled:false, autoMessage:{...a,enabled:false}});
-    await tick(() => morning + 86400000);
-    beforeReply = null;
-    assert.equal(broadcasts(at).length, 1);
+    assert.equal(broadcasts(at).length,0);
+    const feed=inbox(uid,cfg,at,false,morning);
+    const hello=feed.items[0];
+    assert.equal(hello.kind,"greeting");
+    assert.equal(inbox("silent",cfg,at,false,morning).items.length,0);
+    assert.equal(inbox(uid,cfg,hello.ts,false,morning).items.length,0);
+    assert.deepEqual(inbox(uid,cfg,0,true,morning).items,[{id:hello.id,ts:morning}]);
+    assert.deepEqual(inbox(uid,cfg,0,true,morning+14*3600000).items,[]);
+    markSeen("silent",cfg,hello.id);
+    assert.equal(inbox(uid,cfg,0,true,morning).items.length,1);
+    const readReq=new Request("https://example.test/api/chat-broadcast",{method:"PUT",
+      headers:{"x-test-user":"1","Content-Type":"application/json"},body:JSON.stringify({id:hello.id})});
+    assert.equal((await api.broadcast.onRequestPut({request:readReq})).status,200);
+    assert.equal(inbox(uid,cfg,0,true,morning).items.length,0);
+    assert.equal((await user("broadcast")).items.filter(i=>i.kind==="greeting").length,1);
+    await tick(() => morning+600000);
+    assert.equal(calls.length,count+1);
+    seed("other",base);
+    fail=true;
+    await tick(() => morning+600000);
+    await tick(() => morning+1200000);
+    fail=false;
+    assert.equal(calls.length,count+2);
+    const status=scheduleStatus(cfg,morning+1200000);
+    assert.match(status.error,/401/);
+    assert.equal(status.next,morning+86400000-7200000);
+    beforeReply=()=>save({enabled:false,autoMessage:{...a,enabled:false}});
+    await tick(() => morning+86400000);
+    beforeReply=null;
+    assert.equal(inbox("other",cfg,at,false,morning).items.length,0);
+    assert.equal(inbox(uid,cfg,at,false,morning).items.length,1);
+  });
+  await t.test("new chat, reset or pause during generation cancels delivery", async () => {
+    const a={...config.autoMessage,enabled:true,dailyLimit:12};
+    await save({enabled:true,autoMessage:a});
+    const cfg=loadConfig(), t=Date.parse("2099-02-10T16:00:00+08:00");
+    for (const [n,action] of ["chat","reset","pause"].entries()) {
+      const when=t+n*600000;
+      const initial={contextId:cfg.contextId,round:3};
+      write("users",account,{regId:uid});
+      for (let i=2;i>=0;i--) recordRound(uid,cfg,initial,when-7*3600000-i*60000);
+      db.prepare("UPDATE blobs SET updated=? WHERE store='chat' AND key=?").run(when,"greeting/"+uid+".json");
+      write("chat",ctx,{...initial,updatedAt:new Date(when-7*3600000).toISOString()});
+      beforeReply=()=>{
+        if (action==="chat") recordRound(uid,cfg,initial,when);
+        if (action==="reset") write("chat",ctx,{round:4});
+        if (action==="pause") write("users",account,{regId:uid,chatPaused:true});
+      };
+      const start=calls.length;
+      await tick(()=>when);
+      assert.equal(calls.length,start+1);
+      assert.equal(inbox(uid,cfg,0,true,when).items.length,0);
+    }
+    beforeReply=null;
+    await save({enabled:false,autoMessage:{...a,enabled:false}});
   });
   await t.test("provider switches do not reuse credentials; explicit removal disables automation", async () => {
     await save({provider:"openai", model:"model-b"});

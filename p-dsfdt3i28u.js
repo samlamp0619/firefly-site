@@ -585,8 +585,8 @@
     timeZone:"Asia/Shanghai", month:"numeric", day:"numeric", hour:"2-digit", minute:"2-digit", hour12:false,
   }) : "暂无";
   function showSchedule(s) {
-    $("auto-last").textContent = "上次发送：" + bjTime(s.lastSent) + " · 今日自动尝试 " + s.attempts
-      + " 次 · " + (s.next ? "预计下次：" + bjTime(s.next) : "定时发送已关闭") + (s.error ? " · " + s.error : "");
+    $("auto-last").textContent = "上次主动问候：" + bjTime(s.lastSent) + " · 今日自动尝试 " + s.attempts
+      + " 次 · " + (s.next ? "最早下次：" + bjTime(s.next) : s.enabled ? "暂无符合条件的用户" : "主动问候已关闭") + (s.error ? " · " + s.error : "");
   }
   function showAi({config, status}) {
     ai = config;
@@ -606,7 +606,7 @@
     $("auto-limit").value = a.dailyLimit;
     $("auto-start").value = a.quietStart;
     $("auto-end").value = a.quietEnd;
-    $("ai-state").textContent = ai.enabled ? (a.enabled ? "用户对话 · 定时发送中" : "用户对话已开启") : "仅管理员试聊";
+    $("ai-state").textContent = ai.enabled ? (a.enabled ? "用户对话 · 主动问候已开启" : "用户对话已开启") : "仅管理员试聊";
     $("ai-state").classList.toggle("active", ai.enabled);
     showSchedule(status);
     dirty = false;
@@ -679,7 +679,7 @@
     const enabling = openChat.checked && !ai.enabled;
     const starting = autoOn.checked && !ai.autoMessage.enabled;
     if ((enabling || starting) && !confirm("将开放登录用户的对话接口" +
-        (autoOn.checked ? "并定时向所有有权限的用户发送消息" : "") + "，可能产生 API 费用。确定保存？")) return;
+        (autoOn.checked ? "并不定时向活跃用户单独发送问候" : "") + "，可能产生 API 费用。确定保存？")) return;
     if (ai.hasKey && !sameConnection() && !confirm("更换服务商或地址将清除原密钥，确定保存？")) return;
     aiTask("正在保存…", async () => {
       showAi(await aiPost("config", {

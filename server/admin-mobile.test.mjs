@@ -16,7 +16,7 @@ test('private console', async t=>{
   const testSite=pathToFileURL(dir+'/');
   await mkdir(join(dir,'server')); await mkdir(join(dir,'edge-functions/api'),{recursive:true});
   await writeFile(join(dir,'package.json'),'{"type":"module"}');
-  for (const f of ['server/store.js','server/chat-ai.mjs','server/chat-custom.mjs','server/review.mjs','edge-functions/chat-http.js','server/resolve-hook.mjs','edge-functions/admin-token.js',...['admin-stats','submissions','exam-results','auth-admin','admin-mobile','community-posts','community-comments','chat-send','auth-me'].map(n=>'edge-functions/api/'+n+'.js')]) {
+  for (const f of ['server/store.js','server/chat-ai.mjs','server/chat-schedule.mjs','server/chat-custom.mjs','server/review.mjs','edge-functions/chat-http.js','server/resolve-hook.mjs','edge-functions/admin-token.js',...['admin-stats','submissions','exam-results','auth-admin','admin-mobile','community-posts','community-comments','chat-send','auth-me'].map(n=>'edge-functions/api/'+n+'.js')]) {
     let src=await readFile(new URL('../'+f,import.meta.url),'utf8');
     if (f.startsWith('edge-functions/api/')) src=src.replace(/const TOKEN_SHA256 = "[0-9a-f]+";/,`const TOKEN_SHA256 = "${createHash('sha256').update(token).digest('hex')}";`);
     await writeFile(join(dir,f),src);
