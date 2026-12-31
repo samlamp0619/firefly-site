@@ -57,13 +57,14 @@
   }
 
   function api(path, opt) {
-    return fetch(path, Object.assign({ credentials: "same-origin", cache: "no-store" }, opt))
+    return fetch(path, Object.assign({ credentials: "same-origin", cache: "no-store", redirect: "error" }, opt))
       .then(async res => {
         let data = {};
         try { data = await res.json(); } catch { /* 忽略 */ }
         if (!res.ok || data.ok === false) {
           const err = new Error(data.error || "请求失败（" + res.status + "）");
           err.data = data;
+          err.status = res.status;
           throw err;
         }
         return data;
@@ -349,6 +350,176 @@
     });
   }
 
+  /* ---------- 个人密钥：浏览器只保留接口返回的非敏感状态 ---------- */
+  const byId = id => document.getElementById(id);
+  const keyButton = byId("chat-key");
+  const k = Object.fromEntries(["dialog","form","state","fields","provider","secret","address","base",
+    "model","manual","accept","fetch","message","save","delete","disable","close","retention"]
+    .map(id => [id, byId("key-" + id)]));
+  let editing = null;
+  function showUsage() {
+    const state = me?.keys;
+    const p = state?.config;
+    keyButton.hidden = !me;
+    keyButton.classList.toggle("is-on", !!p?.enabled);
+    keyButton.title = p?.enabled ? "正在使用个人密钥 · " + p.model : "设置个人 API Key";
+    el.quota.textContent = !p ? "" : p.enabled ? "个人 Key · 网站不限次" :
+      state.siteRemaining ? "今天还能聊 " + state.siteRemaining + " 条" : "网站额度用完，可添加个人 Key";
+  }
+  async function refreshKeys() {
+    const owner = me;
+    if (!owner || editing || document.hidden) return;
+    try {
+      const data = await api("/api/chat-personal");
+      if (owner !== me || editing || data.config.revision < (owner.keys?.config.revision || 0)) return;
+      if (owner.uid !== data.uid) throw new Error("账号已切换，请刷新");
+      owner.keys = data;
+      showUsage();
+    } catch (err) {
+      if (owner === me && !owner.keys) setStatus("个人设置加载失败，点击 API Key 重试", "err");
+    }
+  }
+  function keyMessage(msg = "", error = false) {
+    k.message.textContent = msg;
+    k.message.classList.toggle("is-error", error);
+    if (msg) k.message.scrollIntoView({block:"nearest"});
+  }
+  function baseValue() {
+    return k.base.value.trim().replace(/\/+$/, "").replace(/\/(?:chat\/completions|models)$/i, "");
+  }
+  function sameProvider() {
+    const p = editing.state.config;
+    return p.hasKey && p.provider === k.provider.value && (p.provider !== "custom" || p.baseUrl === baseValue());
+  }
+  function keyControls() {
+    const {state, pending} = editing;
+    const saved = sameProvider();
+    k.secret.placeholder = saved ? "已加密保存，留空不更换" : "填写此服务商的密钥";
+    k.fields.disabled = !!pending || !state.available;
+    const ready = !k.fields.disabled && k.accept.checked && (saved || k.secret.value.trim()) &&
+      (k.provider.value !== "custom" || baseValue());
+    k.fetch.disabled = !ready;
+    k.save.disabled = !ready || !(k.model.value || k.manual.value.trim());
+    k.disable.disabled = k.delete.disabled = !!pending;
+  }
+  function fillModels(ids, selected = "") {
+    k.model.replaceChildren(...[...new Set(ids)].map(id => new Option(id, id)), new Option("手动填写模型 ID…",""));
+    if (selected) k.model.value = ids.includes(selected) ? selected : "";
+    k.manual.hidden = !!k.model.value;
+    k.manual.value = k.model.value ? "" : selected;
+  }
+  function resetConnection() {
+    k.secret.value = "";
+    k.accept.checked = false;
+    k.address.hidden = k.provider.value !== "custom";
+    const item = editing.state.providers.find(p => p.id === k.provider.value);
+    const current = sameProvider() ? editing.state.config.model : "";
+    fillModels(current ? [current, ...item.models] : item.models, current);
+    keyMessage();
+    keyControls();
+  }
+  function closeKeys() {
+    editing?.request?.abort();
+    editing = null;
+    k.form.reset();
+    k.secret.value = k.base.value = k.manual.value = "";
+    k.model.replaceChildren();
+    k.dialog.close();
+  }
+  keyButton.addEventListener("click", async () => {
+    const owner = me;
+    if (!owner || editing || busy) return;
+    if (!owner.keys) await refreshKeys();
+    if (owner !== me || !owner.keys || editing || busy) return;
+    const state = owner.keys, p = state.config;
+    editing = {owner, state};
+    k.provider.replaceChildren(...state.providers.map(item => new Option(item.name,item.id)));
+    k.provider.value = p.provider || state.providers[0].id;
+    k.base.value = p.baseUrl || "";
+    k.state.textContent = p.enabled ? "已启用 · 不限次" : p.hasKey ? "已停用" : "网站额度";
+    k.state.classList.toggle("is-on", p.enabled);
+    k.delete.hidden = k.retention.hidden = !p.hasKey;
+    k.delete.textContent = "删除密钥";
+    k.disable.hidden = !p.enabled;
+    resetConnection();
+    k.dialog.showModal();
+    k.dialog.scrollTop = 0;
+    if (!state.available) keyMessage("对话暂不可用，仍可停用或删除已保存的密钥。", true);
+  });
+  k.close.onclick = closeKeys;
+  k.dialog.oncancel = e => { e.preventDefault(); closeKeys(); };
+  window.addEventListener("pagehide", () => { if (editing) closeKeys(); });
+  k.provider.onchange = () => {
+    k.base.value = k.provider.value === "custom" ? editing.state.config.baseUrl || "" : "";
+    resetConnection();
+  };
+  k.base.oninput = resetConnection;
+  k.model.onchange = () => {
+    k.manual.hidden = !!k.model.value;
+    if (!k.manual.hidden) k.manual.focus();
+    keyControls();
+  };
+  k.fields.oninput = () => {
+    if (!editing) return;
+    editing.confirmDelete = false;
+    k.delete.textContent = "删除密钥";
+    keyMessage();
+    keyControls();
+  };
+  async function changeKeys(action) {
+    const task = editing;
+    if (!task || task.pending || me !== task.owner) return;
+    const usingKey = action === "models" || action === "enable";
+    if (usingKey && (!k.accept.checked || !k.form.reportValidity())) return;
+    const data = {uid:me.uid, revision:task.state.config.revision, action};
+    if (usingKey) {
+      data.acceptRisk = true;
+      data.provider = k.provider.value;
+      if (data.provider === "custom") data.baseUrl = baseValue();
+      if (k.secret.value) data.apiKey = k.secret.value.trim();
+      if (action === "enable") data.model = k.model.value || k.manual.value.trim();
+    }
+    task.pending = true;
+    task.request = new AbortController();
+    keyControls();
+    keyMessage(action === "models" ? "正在获取模型…" : "正在更新设置…");
+    try {
+      const result = await api("/api/chat-personal", {
+        method:"POST", headers:{"Content-Type":"application/json"},
+        body:JSON.stringify(data), signal:task.request.signal,
+      });
+      if (editing !== task || me !== task.owner) return;
+      if (action === "models") {
+        const selected = k.model.value || k.manual.value.trim();
+        fillModels(result.models, result.models.includes(selected) ? selected : "");
+        keyMessage("已获取 " + result.models.length + " 个模型，请选择支持文本对话的模型。");
+      } else {
+        me.keys = result;
+        closeKeys();
+        showUsage();
+        setStatus({enable:"已启用个人 Key",disable:"已切回网站额度",delete:"个人密钥已删除"}[action]);
+      }
+    } catch (err) {
+      if (editing !== task) return;
+      if (err.status === 409) {
+        closeKeys();
+        setStatus(err.message, "err");
+        refreshKeys();
+      } else keyMessage(err.message || "更新失败，请重试", true);
+    } finally {
+      if (editing === task) { task.pending = false; keyControls(); }
+    }
+  }
+  k.form.onsubmit = e => { e.preventDefault(); if (!k.save.disabled) changeKeys("enable"); };
+  k.fetch.onclick = () => changeKeys("models");
+  k.disable.onclick = () => changeKeys("disable");
+  k.delete.onclick = () => {
+    if (editing.confirmDelete) return changeKeys("delete");
+    editing.confirmDelete = true;
+    k.delete.textContent = "确认删除";
+    keyMessage("将从本站删除此密钥，所有设备恢复网站额度。再次点击确认。", true);
+  };
+
   /* ---------- 发消息 ---------- */
 
   el.form.addEventListener("submit", async e => {
@@ -359,10 +530,15 @@
     const files = pending.slice();          // 快照，发送期间用户可以继续选
     if (!text && !files.length) return;
     if (!me) return requireLogin();
+    if (!me.keys) {
+      setStatus("请先确认个人 Key 设置，再重新发送", "err");
+      refreshKeys();
+      return;
+    }
     const sender = me;
 
     busy = true;
-    el.send.disabled = true;
+    el.send.disabled = keyButton.disabled = true;
     el.input.value = "";
     pending.length = 0;
     renderPending();
@@ -379,11 +555,12 @@
     try {
       const r = await api("/api/chat-send", {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text }),
+        body: JSON.stringify({ text, uid:sender.uid, personalRevision:sender.keys.config.revision }),
       });
       if (me !== sender) return;
       if (typeof r.remaining === "number") {
-        el.quota.textContent = "今天还能聊 " + r.remaining + " 条";
+        sender.keys.siteRemaining = r.remaining;
+        showUsage();
       }
 
       holder.remove();
@@ -395,14 +572,15 @@
       const msg = err && err.message ? err.message : "发送失败";
       push("bot", "（出错了）" + msg, { tag: "错误" });
       setStatus(msg, "err");
-      /* 额度用尽时把输入框也禁掉 */
+      if (err.status === 409) refreshKeys();
+      /* 额度用完仍保留设置入口，切换个人密钥无需重新加载。 */
       if (err && err.data && err.data.remaining === 0) {
-        el.form.hidden = true;
-        el.quota.textContent = "今天的额度用完了";
+        sender.keys.siteRemaining = 0;
+        showUsage();
       }
     } finally {
       busy = false;
-      el.send.disabled = false;
+      el.send.disabled = keyButton.disabled = false;
       el.input.focus();
     }
   });
@@ -635,18 +813,20 @@
     const loggedIn = !!(auth?.loggedIn && auth.uid);
     const uid = loggedIn ? auth.uid : "";
     if (uid !== (me?.uid || "")) {
+      if (editing) closeKeys();
       me = loggedIn ? {uid} : null;
       history = [];
       el.input.value = el.quota.textContent = logEl.textContent = "";
       STORE_KEY = "chat-history-v2:" + uid;
       resetClearBtn();
-      if (me) { restore(); loadBroadcasts(); }
+      showUsage();
+      if (me) { restore(); loadBroadcasts(); refreshKeys(); }
     }
     el.form.hidden = !loggedIn;
     el.loginTip.hidden = !!loggedIn;
     if (loggedIn) {
       setStatus("在线");
-      el.input.focus();
+      if (!editing) el.input.focus();
     } else {
       setStatus("需要登录");
     }
@@ -690,5 +870,6 @@
   applyAuth(window.__auth);
   document.addEventListener("auth:change", e => applyAuth(e.detail));
   document.addEventListener("visibilitychange", loadBroadcasts);
+  document.addEventListener("visibilitychange", refreshKeys);
   setInterval(loadBroadcasts, 60000);
 })();

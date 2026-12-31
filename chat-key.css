@@ -1,0 +1,68 @@
+/* 在线对话 · 个人模型设置 */
+.chat-presence, .chat-head-right, .key-top, .key-actions, .key-model > div {
+  display: flex; align-items: center; gap: 10px;
+}
+.chat-presence { flex-wrap: wrap; gap: 2px 12px; min-width: 0; overflow-wrap: anywhere; }
+.chat-head-right { flex: none; }
+.chat-head .chat-tool { white-space: nowrap; min-height: 32px; }
+#chat-key:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; }
+#chat-key, #key-state { background: rgba(31,158,146,.09); color: var(--ink); }
+#chat-key.is-on, #key-state.is-on { background: #10786e; border-color: #10786e; color: white; }
+#key-dialog {
+  width: min(558px, calc(100% - 24px)); max-width: none;
+  max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px);
+  margin: auto; background: var(--bg-2); color: var(--ink);
+  border: 1px solid var(--card-border); border-radius: 22px;
+  box-shadow: 0 24px 100px #020e1359; overscroll-behavior: contain;
+  font: 400 .88rem/1.55 var(--font-body);
+}
+#key-dialog::backdrop { background: rgba(4,15,20,.63); backdrop-filter: blur(5px); }
+body:has(#key-dialog[open]) { overflow: hidden; }
+#key-dialog [hidden] { display: none; }
+#key-form { padding: 22px 24px; display: grid; gap: 16px; grid-template-columns: minmax(0, 1fr); }
+.key-top h2 { font-size: 1.18rem; font-weight: 700; }
+#key-state { font-size: .75rem; padding: 4px 10px; border-radius: 99px; }
+#key-dialog button {
+  padding: 8px 14px; min-height: 40px; border: 1px solid rgba(123,148,142,.4); border-radius: 10px;
+  background: transparent; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; flex: none;
+}
+#key-dialog #key-close { margin-left: auto; border: none; padding: 0; width: 36px; font: 1.6rem/1 sans-serif; }
+#key-dialog button:enabled:hover { background: rgba(31,158,146,.13); }
+#key-dialog #key-save { background: #10786e; color: white; border-color: transparent; }
+#key-dialog #key-save:enabled:hover { background: #0d6b61; }
+#key-dialog :disabled { opacity: .55; cursor: not-allowed; }
+#key-dialog #key-delete, #key-message.is-error { color: #b53633; }
+[data-theme="dark"] #key-dialog #key-delete, [data-theme="dark"] #key-message.is-error { color: #ffa89f; }
+.key-risk { padding: 12px 15px; border: 1px solid #cd8a283b; background: #e3a34210; border-radius: 12px; font-size: .81rem; }
+.key-risk strong { font-size: .87rem; color: #894d0a; }
+[data-theme="dark"] .key-risk strong { color: #ffd692; }
+.key-risk p { margin-top: 4px; }
+#key-fields { margin: 0; padding: 0; min-width: 0; border: none; display: grid; gap: 13px; grid-template-columns: minmax(0, 1fr); }
+.key-grid { display: grid; gap: 12px; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
+#key-fields label, .key-model { display: grid; min-width: 0; gap: 6px; font-weight: 600; }
+#key-fields :is(input:not([type=checkbox]),select) {
+  border: 1px solid rgba(123,148,142,.48); border-radius: 10px; padding: 9px 10px; min-height: 42px;
+  font: 400 .87rem/1.45 var(--font-body); min-width: 0; width: 100%;
+  background: rgba(127,127,127,.08); color: var(--ink);
+}
+#key-fields option { color: CanvasText; background: Canvas; }
+#key-dialog :focus-visible { outline: 2px solid var(--purple); outline-offset: 2px; }
+#key-fields .key-consent { display: flex; align-items: flex-start; font-size: .82rem; cursor: pointer; gap: 8px; }
+#key-accept { width: 17px; height: 17px; margin: 2px 0; accent-color: #10786e; flex: none; }
+#key-message { font-size: .83rem; overflow-wrap: anywhere; }
+#key-message:empty { display: none; }
+#key-dialog small, .key-note { color: var(--ink-soft); font-weight: 400; font-size: .78rem; line-height: 1.65; }
+.key-actions { justify-content: flex-end; flex-wrap: wrap; }
+#key-delete { margin-right: auto; }
+@media(max-width: 610px) {
+  .chat-head { flex-wrap: wrap; gap: 6px; }
+  .chat-head-right { gap: 6px; flex-wrap: wrap; max-width: 100%; }
+  .chat-head .chat-tool { min-height: 34px; padding-inline: 9px; }
+  #key-form { padding: 14px; gap: 12px; }
+  .key-grid { grid-template-columns: minmax(0, 1fr); }
+  .key-top { gap: 6px; }
+  .key-top h2 { font-size: 1.04rem; }
+  .key-actions { gap: 6px; }
+  #key-dialog button { padding-inline: 10px; font-size: .83rem; }
+  #key-fields :is(input:not([type=checkbox]),select) { font-size: 1rem; }
+}

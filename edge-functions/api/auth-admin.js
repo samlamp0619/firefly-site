@@ -180,6 +180,7 @@ export async function onRequestPost(context) {
 
     const jobs = [
       store.delete("users/" + regId + ".json"),
+      getStore("chat-keys").delete(regId + ".json"),
     ];
     if (nameKey) {
       jobs.push(store.delete("idx/name-" + nameKey + ".json"));

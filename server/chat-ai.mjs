@@ -67,13 +67,13 @@ function masterKey(create) {
   if (bytes.length !== 32) throw new Error("AI key storage unavailable");
   return master = bytes;
 }
-function seal(value, base) {
+export function seal(value, base) {
   const iv = randomBytes(12);
   const cipher = createCipheriv("aes-256-gcm", masterKey(true), iv);
   cipher.setAAD(Buffer.from(base));
   return Buffer.concat([iv, cipher.update(value, "utf8"), cipher.final(), cipher.getAuthTag()]).toString("base64");
 }
-function endpoint({provider, baseUrl}) {
+export function endpoint({provider, baseUrl}) {
   if (typeof provider !== "string" || !Object.hasOwn(providers, provider)) throw new ChatError("请选择可用的服务商");
   if (provider !== "custom") {
     if (baseUrl !== undefined) throw new ChatError("预设服务商不允许指定服务地址");
@@ -87,21 +87,26 @@ function sameEndpoint(cfg, provider, base) {
   return cfg.provider === provider && (provider !== "custom" || cfg.baseUrl === base);
 }
 function savedKey(cfg) {
-  if (!cfg.sealed) throw new ChatError("请填写此服务商的 API Key");
-  const base = endpoint(cfg);
+  return openKey(cfg.sealed, endpoint(cfg));
+}
+export function openKey(sealed, base) {
+  if (!sealed) throw new ChatError("请填写此服务商的 API Key");
   try {
-    const buf = Buffer.from(cfg.sealed, "base64");
+    const buf = Buffer.from(sealed, "base64");
     const cipher = createDecipheriv("aes-256-gcm", masterKey(false), buf.subarray(0, 12));
     cipher.setAAD(Buffer.from(base));
     cipher.setAuthTag(buf.subarray(-16));
     return Buffer.concat([cipher.update(buf.subarray(12, -16)), cipher.final()]).toString("utf8");
   } catch { throw new ChatError("服务地址或密钥文件有变动，请重新填写 API Key", 409); }
 }
+export function providerOptions() {
+  return Object.entries(providers).map(([id, { name, models }]) => ({ id, name, models }));
+}
 export function adminConfig(cfg) {
   const { revision, enabled, provider, model, persona, rules, autoMessage } = cfg;
   return { revision, enabled, provider, model, persona, rules, autoMessage, hasKey: !!cfg.sealed,
     ...(provider === "custom" ? {baseUrl:cfg.baseUrl} : {}),
-    providers: Object.entries(providers).map(([id, { name, models }]) => ({ id, name, models })) };
+    providers: providerOptions() };
 }
 export function field(value, max, name, required = true) {
   if (typeof value !== "string" || (required && !value.trim()) || value.length > max)
@@ -112,11 +117,11 @@ function integer(n, min, max, name) {
   if (!Number.isInteger(n) || n < min || n > max) throw new ChatError(name + "应为 " + min + "–" + max + " 的整数");
   return n;
 }
-function checkKey(value) {
+export function checkKey(value) {
   if (typeof value !== "string" || !/^[!-~]{1,1024}$/.test(value)) throw new ChatError("API Key 格式不正确");
   return value;
 }
-const validModel = id => typeof id === "string" && /^[A-Za-z0-9._:/@+-]{1,160}$/.test(id);
+export const validModel = id => typeof id === "string" && /^[A-Za-z0-9._:/@+-]{1,160}$/.test(id);
 export function checkRevision(cfg, body) {
   if (body.revision !== cfg.revision) throw new ChatError("配置已变更，请重新载入设置", 409);
 }
@@ -194,14 +199,27 @@ export async function listModels(body) {
   checkRevision(cfg, body);
   if (!body.apiKey && !sameEndpoint(cfg, body.provider, base)) throw new ChatError("切换服务商或地址后需重新填写 API Key");
   const key = body.apiKey ? checkKey(body.apiKey) : savedKey(cfg);
-  const data = await requestApi(body, key, "/models");
+  return requestModels(body, key);
+}
+
+export async function requestModels(connection, key) {
+  const data = await requestApi(connection, key, "/models");
   const ids = Array.isArray(data?.data) ? data.data.map(m => m?.id).filter(id => validModel(id) && !id.includes(key)) : [];
   if (!ids.length) throw new ChatError("未取得模型列表，可选择预设或手填模型 ID", 502);
   return [...new Set(ids)].sort().slice(0, 1000);
 }
 
 export async function complete(cfg, input, history = [], broadcast = false) {
-  const key = savedKey(cfg);
+  return requestCompletion(cfg, savedKey(cfg), input, history, broadcast);
+}
+
+// 用户指定的第三方服务只能看到公开角色设定，不能获得后台的私有提示词。
+export function personalCompletion(connection, key, input, history) {
+  const {persona, rules} = DEFAULTS;
+  return requestCompletion({...connection, persona, rules}, key, input, history, false);
+}
+
+async function requestCompletion(cfg, key, input, history, broadcast) {
   const system = [cfg.persona, cfg.rules, FIXED_RULES, broadcast ? "这是一条主动问候，只对眼前这一位朋友说话。用「你」，不要群发口吻，不催回复，不提及活跃情况，不虚构对方的经历。只输出一两句正文，不超过 200 字。" : ""].filter(Boolean).join("\n");
   const messages = [{ role: "system", content: system }];
   for (const m of history.slice(-24)) {
