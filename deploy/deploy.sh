@@ -13,13 +13,12 @@
 #   6. 装每日投稿同步
 #   7. 自检
 #
-# 数据在 /srv/samlamp/data/blob.db，本脚本永远不碰它。
+# 数据在 /srv/samlamp/data/blob.db，部署仅维护访问权限，不重建数据库。
 # ============================================================
 set -euo pipefail
 export PATH=/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin
 
 APP=/srv/samlamp/app
-DATA=/srv/samlamp/data
 REPO=https://github.com/samlamp0619/firefly-site.git
 VIDEOS_CACHE=/var/cache/samlamp-videos.js
 
@@ -77,11 +76,7 @@ echo "═══ 2/7  构建（顺带同步 B 站投稿）"
 node --experimental-sqlite --no-warnings build.mjs 2>&1 | tail -6
 
 echo "═══ 3/7  后端服务"
-mkdir -p "$DATA"
-chmod 750 "$DATA"
-# 头像等上传文件放这里，和 app 目录分开，git clean 不会碰到
-mkdir -p /srv/samlamp/uploads/avatars
-chmod 755 /srv/samlamp/uploads /srv/samlamp/uploads/avatars
+bash deploy/prepare-backend.sh
 
 # SMTP 配置单独存一份，**已存在就不动**，升级代码不会把授权码冲掉
 mkdir -p /etc/samlamp

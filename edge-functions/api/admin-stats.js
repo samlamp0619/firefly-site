@@ -1,6 +1,6 @@
-import { adminToken } from "../admin-token.js";
+import { adminToken, validAdminToken } from "../admin-token.js";
 /**
- * 后台概览：GET /api/admin-stats?token=<管理员 token>
+ * 后台概览：GET /api/admin-stats（Authorization 请求头）
  *
  * 一次返回管理页面首屏要用的所有数字，避免前端发一堆请求。
  * 全部用 list() 数文件，不维护计数器 —— 所以永远和实际一致。
@@ -12,20 +12,12 @@ import { getStore } from "@edgeone/pages-blob";
 const USERS = "users";
 const COMMUNITY = "community";
 const CHAT = "chat";
-const TOKEN_SHA256 = "dff03f44f4ce6b75c28bad292ce98ffafea8dfd95a951140e10dea8a1e10c67b";
-
-const enc = new TextEncoder();
 
 function json(obj, status = 200) {
   return new Response(JSON.stringify(obj), {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
-}
-
-async function sha256Hex(text) {
-  const buf = await crypto.subtle.digest("SHA-256", enc.encode(text));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
 /* 北京时间当天，形如 2026-11-08 */
@@ -46,7 +38,7 @@ async function safeList(store, prefix) {
 export async function onRequestGet(context) {
   const url = new URL(context.request.url);
   const token = adminToken(context.request);
-  if (!token || (await sha256Hex(token)) !== TOKEN_SHA256) {
+  if (!validAdminToken(token)) {
     return json({ ok: false, error: "令牌不对" }, 401);
   }
 

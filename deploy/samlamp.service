@@ -6,7 +6,22 @@ Wants=network-online.target
 
 [Service]
 Type=simple
-User=root
+User=samlamp-web
+Group=samlamp-web
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/srv/samlamp/data /srv/samlamp/uploads/avatars /srv/samlamp/uploads/files
+LoadCredential=direct-chat.key:/root/.samlamp/direct-chat.key
+EnvironmentFile=/etc/samlamp/web-admin.env
 WorkingDirectory=/srv/samlamp/app
 # Node 22 的 node:sqlite 还要开开关，Node 24 起默认启用
 ExecStart=/usr/bin/env node --experimental-sqlite --no-warnings server/app.mjs

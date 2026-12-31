@@ -56,9 +56,10 @@ let master;
 function masterKey(create) {
   if (master) return master;
   if (process.env.SAMLAMP_DB === ":memory:") return master = randomBytes(32);
-  const dir = join(homedir(), ".samlamp");
+  // 生产环境从 systemd 只读凭据目录读取原有主密钥；缺失时绝不生成替代品。
+  const dir = process.env.CREDENTIALS_DIRECTORY || join(homedir(), ".samlamp");
   const file = join(dir, "direct-chat.key");
-  if (create) {
+  if (create && !process.env.CREDENTIALS_DIRECTORY) {
     mkdirSync(dir, { recursive: true, mode: 0o700 });
     try { writeFileSync(file, randomBytes(32), { flag: "wx", mode: 0o600 }); }
     catch (err) { if (err.code !== "EEXIST") throw err; }

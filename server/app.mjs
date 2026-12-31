@@ -192,7 +192,8 @@ async function handle(req, res) {
       return;
     }
 
-    console.error(`  ${req.method} ${path} 500 —`, e && e.stack ? e.stack.split("\n")[0] : e);
+    // 不将第三方错误、请求体或令牌写入服务日志。
+    console.error(`  ${req.method} ${path} 500`);
     res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
     res.end(JSON.stringify({ ok: false, error: "服务器内部错误" }));
   }
@@ -208,7 +209,7 @@ startSchedule();
 
 createServer((req, res) => {
   handle(req, res).catch(e => {
-    console.error("未捕获错误:", e);
+    console.error("请求处理异常");
     try { res.writeHead(500).end(); } catch { /* 已经发过了 */ }
   });
 }).listen(PORT, HOST, () => {

@@ -16,6 +16,8 @@ test("direct chat", async t => {
   t.after(() => rm(dir, {recursive:true, force:true}));
   const root = pathToFileURL(dir + "/");
   const admin = randomUUID(), key = randomUUID(), uid = randomUUID();
+  let now = Date.parse("2026-12-13T12:00:00+08:00");
+  t.mock.method(Date,"now",()=>now);
   const routes = ["config", "models", "send", "clear", "broadcast", "preview", "personal"];
   const files = ["server/store.js", "server/resolve-hook.mjs", "server/chat-ai.mjs", "server/chat-personal.mjs", "server/chat-custom.mjs", "server/chat-schedule.mjs", "server/review.mjs",
     "edge-functions/admin-token.js", "edge-functions/chat-http.js", "edge-functions/api/auth-admin.js",
@@ -24,13 +26,12 @@ test("direct chat", async t => {
   await mkdir(join(dir, "server"));
   await writeFile(join(dir, "package.json"), '{"type":"module"}');
   for (const file of files) {
-    let src = await readFile(new URL("../" + file, import.meta.url), "utf8");
-    if (file.endsWith("/auth-admin.js")) src = src.replace(/const TOKEN_SHA256 = "[0-9a-f]+";/,
-      'const TOKEN_SHA256 = "' + createHash("sha256").update(admin).digest("hex") + '";');
+    const src = await readFile(new URL("../" + file, import.meta.url), "utf8");
     await writeFile(join(dir, file), src);
   }
   await writeFile(join(dir, "edge-functions/api/auth-me.js"),
     'export async function onRequestGet({request}) { return Response.json({ loggedIn:request.headers.has("x-test-user"),uid:"' + uid + '" }); }');
+  process.env.SAMLAMP_ADMIN_SHA256 = createHash("sha256").update(admin).digest("hex");
   process.env.SAMLAMP_DB = ":memory:";
   delete process.env.SAMLAMP_DEEPSEEK_KEY;
   delete process.env.SAMLAMP_CHAT_BASE;
@@ -322,6 +323,7 @@ test("direct chat", async t => {
     assert.equal(config.hasKey, false);
     assert.ok(!("baseUrl" in config));
   });
+  now += 61000;
   const personalKey = randomUUID(), siteKey = randomUUID();
   const own = (action, options = {}, status = 200) => user("personal", {
     uid, action, revision, acceptRisk:true, provider:"qwen", model:"user-chat", ...options,
@@ -366,6 +368,7 @@ test("direct chat", async t => {
     assert.throws(()=>replyWithPersonal(uid,{},{...keyRecord(),provider:"openai"},"test",[]),{status:409});
     await own("models");
     assert.equal(calls.at(-1).options.headers.Authorization,"Bearer "+personalKey);
+    now += 61000;
     await own("models",{provider:"openai"},400);
     await own("enable",{provider:"custom",baseUrl:"https://example.test/v1"},400);
     await own("disable",{revision:0},409);
@@ -419,6 +422,7 @@ test("direct chat", async t => {
     assert.equal(read("chat",quota).count,2);
   });
   await t.test("custom personal endpoint: HTTPS only, explicit key on switch, no credential reuse or retention", async t => {
+    now += 61000;
     const baseUrl="https://provider.example.test/v1";
     const custom={provider:"custom",baseUrl};
     const secret=randomUUID();
@@ -434,9 +438,11 @@ test("direct chat", async t => {
       return new PassThrough();
     });
     for (const bad of ["http://example.test","https://localhost",baseUrl+"?x=y","https://example.test:8080/v1"]) {
+      now += 61000;
       await own("models",{...custom,baseUrl:bad,apiKey:secret},400);
     }
     assert.equal(requests,0);
+    now += 61000;
     revision=(await own("enable",{...custom,apiKey:secret})).config.revision;
     assert.deepEqual((await own("models",custom)).models,["model-c"]);
     assert.equal((await sendOwn("自定义")).text,"自定义");
@@ -450,6 +456,23 @@ test("direct chat", async t => {
     assert.equal(removed.config.hasKey,false);
     assert.deepEqual(keyRecord(),{revision:revision+1,enabled:false});
     assert.ok(!JSON.stringify(removed).includes(baseUrl));
+  });
+  await t.test("account and global AI windows are independent; expired requests no longer count", async () => {
+    const {reserveChat,inFlight}=await import(new URL("server/chat-schedule.mjs",root));
+    const a=randomUUID();
+    for (const [kind, limit] of [["models",3],["send",10]]) {
+      for (let i=0;i<limit;i++) {
+        reserveChat(a,kind);
+        assert.throws(()=>reserveChat(a,kind),{status:409});
+        inFlight.delete(a);
+      }
+      assert.throws(()=>reserveChat(a,kind),{status:429});
+    }
+    now+=60000;
+    reserveChat(a,"send");
+    for (let i=0;i<9;i++) reserveChat(randomUUID(),"models");
+    assert.throws(()=>reserveChat(randomUUID(),"send"),{status:429});
+    inFlight.clear();
   });
   db.close();
 });

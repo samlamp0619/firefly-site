@@ -9,6 +9,12 @@ samlamp.top, www.samlamp.top {
 
 	root * /srv/samlamp/app
 
+	# 主站只公开网页和前端资源，不把仓库、后端源码及运维文件当作静态文件。
+	@internal path_regexp internal (?i)(^|/)([.](git|env|ssh)[^/]*|server|deploy|edge-functions|tools|node_modules)(/|$)|[.](db|sqlite|bak|env|pem|key|ps1|bat|sh|log|service|mjs)$
+	handle @internal {
+		respond "Not found" 404
+	}
+
 	handle /android/* {
 		reverse_proxy 127.0.0.1:3068 {
 			flush_interval 100ms
@@ -19,6 +25,11 @@ samlamp.top, www.samlamp.top {
 	handle /api/chat-bridge {
 		header Content-Type "application/json; charset=utf-8"
 		respond `{"ok":false,"error":"聊天桥已停用"}` 410
+	}
+
+	handle /api/relay {
+		header Content-Type "application/json; charset=utf-8"
+		respond `{"ok":false,"error":"同步接口已停用"}` 410
 	}
 
 	# 接口转给本机 Node，别缓存
@@ -68,6 +79,9 @@ samlamp.top, www.samlamp.top {
 		X-Content-Type-Options nosniff
 		Referrer-Policy strict-origin-when-cross-origin
 		X-Frame-Options SAMEORIGIN
+		Strict-Transport-Security "max-age=86400"
+		Content-Security-Policy "base-uri 'self'; object-src 'none'; frame-ancestors 'self'"
+		Permissions-Policy "camera=(), microphone=(), geolocation=()"
 		-Server
 	}
 
@@ -110,11 +124,13 @@ samlamp.top, www.samlamp.top {
 			roll_size 20mb
 			roll_keep 5
 		}
-		# 旧脚本把令牌放在查询串中。保留请求计数和状态，不记录该接口的参数。
+		# 仅保留路径与统计信息；不记录查询串、来源页、Cookie 和其他请求/响应头。
 		format filter {
 			wrap console
 			fields {
-				request>uri regexp ^/api/chat-bridge[?].*$ /api/chat-bridge
+				request>uri regexp [?].*$ ""
+				request>headers delete
+				resp_headers delete
 			}
 		}
 	}

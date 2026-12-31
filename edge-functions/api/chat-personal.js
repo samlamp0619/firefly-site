@@ -1,7 +1,7 @@
 import { json, userRoute } from "../chat-http.js";
 import { ChatError, day, providerOptions, read } from "../../server/chat-ai.mjs";
 import { loadPersonal, personalModels, personalView, updatePersonal } from "../../server/chat-personal.mjs";
-import { inFlight } from "../../server/chat-schedule.mjs";
+import { inFlight, reserveChat } from "../../server/chat-schedule.mjs";
 import { chatPolicy } from "./chat-send.js";
 
 const available = ({cfg,user}) => !!(cfg.enabled && cfg.sealed && !user.chatPaused);
@@ -23,7 +23,7 @@ export const onRequestPost = userRoute(async ctx => {
     if (body.acceptRisk !== true) throw new ChatError("请先确认个人 API Key 的使用风险");
     if (inFlight.has(uid)) throw new ChatError("前一个请求尚未结束", 409);
     if (body.action === "models") {
-      inFlight.add(uid);
+      reserveChat(uid, "models");
       try { return json({ok:true, models:await personalModels(ctx)}); }
       finally { inFlight.delete(uid); }
     }

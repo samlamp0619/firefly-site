@@ -17,10 +17,10 @@ test('private console', async t=>{
   await mkdir(join(dir,'server')); await mkdir(join(dir,'edge-functions/api'),{recursive:true});
   await writeFile(join(dir,'package.json'),'{"type":"module"}');
   for (const f of ['server/store.js','server/chat-ai.mjs','server/chat-personal.mjs','server/chat-schedule.mjs','server/chat-custom.mjs','server/review.mjs','edge-functions/chat-http.js','server/resolve-hook.mjs','edge-functions/admin-token.js',...['admin-stats','submissions','exam-results','auth-admin','admin-mobile','community-posts','community-comments','chat-send','auth-me'].map(n=>'edge-functions/api/'+n+'.js')]) {
-    let src=await readFile(new URL('../'+f,import.meta.url),'utf8');
-    if (f.startsWith('edge-functions/api/')) src=src.replace(/const TOKEN_SHA256 = "[0-9a-f]+";/,`const TOKEN_SHA256 = "${createHash('sha256').update(token).digest('hex')}";`);
+    const src=await readFile(new URL('../'+f,import.meta.url),'utf8');
     await writeFile(join(dir,f),src);
   }
+  process.env.SAMLAMP_ADMIN_SHA256=createHash('sha256').update(token).digest('hex');
   process.env.SAMLAMP_DB=':memory:';
   register(new URL('server/resolve-hook.mjs',testSite));
   const {getStore,db}=await import(new URL('server/store.js',testSite));
@@ -46,6 +46,21 @@ test('private console', async t=>{
       assert.equal(res.status,200,route);
       assert.equal((await res.json()).ok,true,route);
     }
+  });
+  await t.test('admin credential is fail-closed, header-only and rotation invalidates notification subscriptions',async()=>{
+    const {adminToken, validAdminToken}=await import(new URL("edge-functions/admin-token.js",testSite));
+    const {ticket}=await post('subscribe');
+    const previous=process.env.SAMLAMP_ADMIN_SHA256;
+    try {
+      assert.equal(adminToken(new Request("https://example.test/?token=unused",{headers:{"X-Token":"unused"}})),"");
+      delete process.env.SAMLAMP_ADMIN_SHA256;
+      assert.equal(validAdminToken(token),false);
+      const next=randomBytes(32).toString('hex');
+      process.env.SAMLAMP_ADMIN_SHA256=createHash('sha256').update(next).digest('hex');
+      assert.equal(validAdminToken(next),true);
+      assert.equal(validAdminToken(token),false);
+      await post('events',{},ticket,401);
+    } finally {process.env.SAMLAMP_ADMIN_SHA256=previous;}
   });
   const {ticket,counts}=await post('subscribe');
   await t.test('authentication and separation of listener permissions',async()=>{

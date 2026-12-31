@@ -1,6 +1,6 @@
-import { adminToken } from "../admin-token.js";
+import { adminToken, validAdminToken } from "../admin-token.js";
 /**
- * 管理员工具：/api/auth-admin?token=<管理员 token>
+ * 管理员工具：/api/auth-admin（Authorization 请求头）
  *
  * 没有邮箱，用户忘了密码只能站主手动重置——这个接口就是那个入口。
  *
@@ -15,7 +15,6 @@ import { adminToken } from "../admin-token.js";
 import { getStore } from "@edgeone/pages-blob";
 
 const STORE = "users";
-const TOKEN_SHA256 = "dff03f44f4ce6b75c28bad292ce98ffafea8dfd95a951140e10dea8a1e10c67b";
 const PBKDF2_ITER = 100000;
 const MAX_LIST = 200;          // 一次最多回多少条，超了提示分页
 
@@ -50,9 +49,7 @@ async function hashPassword(password, salt, iterations) {
   return hex(bits);
 }
 
-export async function validAdminToken(token) {
-  return !!token && (await sha256Hex(token)) === TOKEN_SHA256;
-}
+export { validAdminToken };
 
 async function authorize(context) {
   const token = adminToken(context.request);
@@ -163,7 +160,7 @@ export async function onRequestPost(context) {
     const hash = await hashPassword(password, salt, PBKDF2_ITER);
     const next = Object.assign({}, user, {
       salt: b64url(salt), iter: PBKDF2_ITER, hash,
-      passwordResetAt: new Date().toISOString(),
+      pwdAt: Date.now(), passwordResetAt: new Date().toISOString(),
     });
     await store.setJSON("users/" + regId + ".json", next);
     return json({ ok: true, sid: user.sid, username: user.username, note: "密码已重置，用新密码登录" });

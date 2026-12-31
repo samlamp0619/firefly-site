@@ -4,7 +4,7 @@ import { atomic, ChatError, complete, day, field, loadConfig, read, write } from
 import { reviewChat } from "../../server/review.mjs";
 import { loadPersonal, replyWithPersonal } from "../../server/chat-personal.mjs";
 
-import { greeting, inFlight, recordRound } from "../../server/chat-schedule.mjs";
+import { greeting, inFlight, recordRound, reserveChat } from "../../server/chat-schedule.mjs";
 export function chatPolicy(user) {
   const verified = !!user?.verified;
   return { verified, paused: user?.chatPaused === true, limit: verified ? 300 : 15 };
@@ -13,7 +13,6 @@ export function chatPolicy(user) {
 export const onRequestPost = userRoute(async ({cfg, uid, user, body}) => {
   if (body.files?.length) throw new ChatError("暂时只支持文字对话");
   const text = field(body.text, 500, "消息");
-  if (inFlight.has(uid)) throw new ChatError("上一条消息还在回复中", 409);
   const {limit, verified} = chatPolicy(user);
   const personal = loadPersonal(uid);
   const own = personal.enabled;
@@ -27,7 +26,7 @@ export const onRequestPost = userRoute(async ({cfg, uid, user, body}) => {
   const used = own ? 0 : Number(read("chat", quotaKey)?.count) || 0;
   if (!own && used >= limit) return json({ok:false, error:"网站今日额度已用完，可使用个人 API Key，或等明天 0 点恢复", limit, verified, remaining:0}, 429);
   const usage = spent => own ? {personal:true, remaining:null, limit:null, verified} : {remaining:limit-used-spent, limit, verified};
-  inFlight.add(uid);
+  reserveChat(uid, "send");
   try {
     const ctx = read("chat", ctxKey) || {};
     const round = Number(ctx.round) || 1;

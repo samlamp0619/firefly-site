@@ -1,16 +1,8 @@
-import { adminToken } from "../admin-token.js";
-/* 群管考核 · 成绩读取 / 删除（只给自己用，带令牌）
- * ============================================================
- * GET    /api/exam-results?token=<令牌>          → 全部答卷，按分数从高到低
- * DELETE /api/exam-results?token=<令牌>&id=<id>  → 删除某一份（重考/作废用）
- *
- * 令牌与投稿接口共用同一个（submissions-token.txt），仓库里只存 sha256。
- * ============================================================
- */
+import { adminToken, validAdminToken } from "../admin-token.js";
+// 管理员专用，仅通过 Authorization 请求头验证身份。
 import { getStore } from "@edgeone/pages-blob";
 
 const STORE_NAME = "exam";
-const TOKEN_SHA256 = "dff03f44f4ce6b75c28bad292ce98ffafea8dfd95a951140e10dea8a1e10c67b";
 
 function json(obj, status) {
   return new Response(JSON.stringify(obj), {
@@ -22,31 +14,10 @@ function json(obj, status) {
   });
 }
 
-async function sha256Hex(text) {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
-}
-
-function sameHash(a, b) {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-async function checkToken(token) {
-  if (!token) return false;
-  try {
-    return sameHash(await sha256Hex(token), TOKEN_SHA256);
-  } catch {
-    return false;
-  }
-}
-
 export async function onRequestGet(context) {
-  const token = adminToken(context.request, true);
+  const token = adminToken(context.request);
   if (!token) return json({ ok: false, error: "缺少令牌" }, 401);
-  if (!(await checkToken(token))) return json({ ok: false, error: "令牌不正确" }, 403);
+  if (!validAdminToken(token)) return json({ ok: false, error: "令牌不正确" }, 403);
 
   try {
     const store = getStore(STORE_NAME);
@@ -89,11 +60,11 @@ export async function onRequestGet(context) {
 
 export async function onRequestDelete(context) {
   const url = new URL(context.request.url);
-  const token = adminToken(context.request, true);
+  const token = adminToken(context.request);
   const id = (url.searchParams.get("id") || "").trim();
 
   if (!token) return json({ ok: false, error: "缺少令牌" }, 401);
-  if (!(await checkToken(token))) return json({ ok: false, error: "令牌不正确" }, 403);
+  if (!validAdminToken(token)) return json({ ok: false, error: "令牌不正确" }, 403);
   if (!/^[A-Za-z0-9-]{1,64}$/.test(id)) return json({ ok: false, error: "id 格式不对" }, 400);
 
   try {

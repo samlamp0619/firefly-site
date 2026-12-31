@@ -11,6 +11,25 @@ const key = uid => "greeting/" + uid + ".json";
 const context = uid => read("chat", "ctx/" + uid + ".json");
 const midnight = ts => Date.parse(day(ts) + "T00:00:00+08:00");
 export const inFlight = new Set();
+// 单进程、滚动一分钟窗口。按已登录账号限流，不把个人密钥计入站点每日配额。
+const recent = new Map();
+export function reserveChat(uid, kind) {
+  if (inFlight.has(uid)) throw new ChatError("前一个请求尚未结束", 409);
+  if (inFlight.size >= 10) throw new ChatError("对话服务繁忙，请稍后再试", 429);
+  const now = Date.now(), id = kind + ":" + uid;
+  const times = (recent.get(id) || []).filter(ts => ts > now - MINUTE);
+  const limit = kind === "models" ? 3 : 10;
+  if (times.length >= limit) {
+    const seconds = Math.ceil((times[0]+MINUTE-now)/1000);
+    throw new ChatError("操作太频繁，请在 " + seconds + " 秒后再试", 429);
+  }
+  recent.set(id, [...times, now]);
+  inFlight.add(uid);
+}
+setInterval(() => {
+  const cutoff = Date.now() - MINUTE;
+  for (const [id, times] of recent) if (times.at(-1) <= cutoff) recent.delete(id);
+}, MINUTE).unref();
 
 function resumeTime(ts, {quietStart: start, quietEnd: end}) {
   const hour = Number(beijing(ts).slice(11, 13));

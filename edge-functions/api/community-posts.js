@@ -1,4 +1,4 @@
-import { adminToken } from "../admin-token.js";
+import { adminToken, validAdminToken } from "../admin-token.js";
 /**
  * 社区帖子：/api/community-posts
  *
@@ -16,7 +16,6 @@ import { getStore } from "@edgeone/pages-blob";
 
 const STORE = "community";
 const AUTH_STORE = "users";
-const TOKEN_SHA256 = "dff03f44f4ce6b75c28bad292ce98ffafea8dfd95a951140e10dea8a1e10c67b";
 const MAX_BODY = 1000;
 const MAX_IMAGES = 4;
 const FEED_LIMIT = 12;
@@ -51,11 +50,6 @@ function json(obj, status = 200) {
     status,
     headers: { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" },
   });
-}
-
-async function sha256Hex(text) {
-  const buf = await crypto.subtle.digest("SHA-256", enc.encode(text));
-  return [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, "0")).join("");
 }
 
 function hex(bytes) {
@@ -118,10 +112,8 @@ async function session(request) {
   }
 }
 
-async function isAdmin(request) {
-  const token = adminToken(request);
-  if (!token) return false;
-  return (await sha256Hex(token)) === TOKEN_SHA256;
+function isAdmin(request) {
+  return validAdminToken(adminToken(request));
 }
 
 function clean(v, max) {
@@ -329,7 +321,7 @@ async function create(context, store) {
 /* ---------- 删帖 ---------- */
 async function remove(context, store) {
   const me = await session(context.request);
-  const admin = await isAdmin(context.request);
+  const admin = isAdmin(context.request);
   if (!me && !admin) return json({ ok: false, error: "先登录一下" }, 401);
 
   const id = (new URL(context.request.url).searchParams.get("id") || "").replace(/[^a-z0-9]/g, "");

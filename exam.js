@@ -23,10 +23,8 @@
   const OPEN_AT = Date.parse("2026-10-23T16:00:00Z");
   const CLOSE_AT = Date.parse("2026-10-24T16:00:00Z");
 
-  /* 预览模式：URL 带 ?preview=<管理令牌> 时跳过开放时间限制，
-     用来在开考前把整套流程（计时、交卷、批改、导出）走一遍。
-     令牌不对的话服务端照样拒绝。 */
-  const PREVIEW = new URLSearchParams(location.search).get("preview") || "";
+  // 地址中只放开关，不放管理员凭据。预览授权由服务端验证。
+  const PREVIEW = new URLSearchParams(location.search).get("preview") === "1";
 
   let state = load();       // { sessionId, deadline, qq, nick, answers, feedback, done }
   let ticker = null;
@@ -215,21 +213,18 @@
     if (btn) { btn.disabled = true; btn.textContent = "正在开启…"; }
 
     try {
-      const r = await fetch("/api/exam-start", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ preview: PREVIEW }),
-      });
+      const headers = { "Content-Type": "application/json" };
+      if (PREVIEW) {
+        const input = $("ex-preview-token");
+        headers.Authorization = "Bearer " + input.value.trim();
+        input.value = "";
+      }
+      const r = await fetch("/api/exam-start", { method: "POST", headers, redirect: "error", body: "{}" });
       const data = await r.json().catch(() => null);
 
       if (!r.ok || !data || !data.ok) {
         let msg = (data && data.error) || "开启失败，请刷新重试";
-        // 预览链接最常见的坑：令牌复制时被截断，看到的是「尚未开放」，
-        // 容易误以为页面打不开。这里说清楚。
-        if (PREVIEW && data && data.code === "NOT_OPEN") {
-          msg = "预览令牌不正确或已过期。正式开放时间是 10 月 24 日 00:00，" +
-                "届时直接打开 https://samlamp.top/exam.html 即可参加。";
-        }
+        if (PREVIEW && r.status === 403) msg = "预览令牌无效，请刷新后重新输入。";
         gate('<p class="ex-intro">' + esc(msg) + '</p><a class="ex-btn ghost" href="/">返回主页</a>');
         return;
       }
@@ -392,6 +387,7 @@
       "<li>选择题<b>多选、少选都不得分</b>；答案请自己思考，<b>不要使用 AI 辅助</b>，发现即取消资格</li>" +
       "<li>末尾「对 up 的意见」<b>不计分</b>，但会连同成绩一起交给群主看</li>" +
       "</ul>" +
+      (PREVIEW ? '<label>管理员预览令牌 <input id="ex-preview-token" type="password" maxlength="512" autocomplete="off"></label><br>' : '') +
       '<button type="button" class="ex-btn primary" id="ex-begin">开始答题</button>' +
       '<p class="ex-intro" style="margin-top:12px;color:var(--ink-soft);font-size:.84rem">' +
       "点下按钮后倒计时立刻开始，建议先准备好再点。</p>"

@@ -21,7 +21,8 @@ for (const [kind,[store,prefix]] of Object.entries(kinds)) {
 }
 const counters = db.prepare('SELECT kind,n FROM mobile_counts');
 const counts = () => Object.fromEntries(counters.all().map(r => [r.kind,r.n]));
-const digest = s => createHash('sha256').update(s).digest('hex');
+// 轮换管理令牌后，旧 App 的只读通知凭证也需要重新订阅。
+const digest = s => createHash('sha256').update(process.env.SAMLAMP_ADMIN_SHA256 || '').update(':').update(s).digest('hex');
 const listener = db.prepare('SELECT expires FROM mobile_listeners WHERE digest=?');
 const day = () => new Date(Date.now()+28800000).toISOString().slice(0,10);
 const reply = (body,status=200) => Response.json({ok:status===200,...body}, {status,headers:{'Cache-Control':'no-store'}});
