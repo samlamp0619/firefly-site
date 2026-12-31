@@ -1,80 +1,35 @@
 import { onRequestGet as getAuth } from "./auth-me.js";
 
-const encoder = new TextEncoder();
-const attempts = new Map();
-const WINDOW_MS = 15 * 60 * 1000;
-const MAX_FAILURES = 8;
-const MAX_TRACKED_IPS = 4096;
-
-function json(value, status = 200) {
-  return new Response(JSON.stringify(value), {
-    status,
-    headers: {
-      "Content-Type": "application/json; charset=utf-8",
-      "Cache-Control": "no-store",
-      "X-Content-Type-Options": "nosniff",
-    },
-  });
-}
-
-function requestIp(request) {
-  return request.headers.get("X-Real-IP")
-    || request.headers.get("CF-Connecting-IP")
-    || request.headers.get("X-Forwarded-For")?.split(",")[0]?.trim()
-    || "unknown";
-}
-
-function rateState(ip, now) {
-  if (attempts.size >= MAX_TRACKED_IPS && !attempts.has(ip)) {
-    for (const [key, value] of attempts) {
-      if (now - value.started >= WINDOW_MS) attempts.delete(key);
-    }
-    // Bound memory even if many one-off addresses arrive within one window.
-    if (attempts.size >= MAX_TRACKED_IPS) attempts.delete(attempts.keys().next().value);
+// Caddy forward_auth only forwards 2xx. Never return auth-me's 200/guest
+// or its private profile fields to a game request.
+async function checkSession(context, page) {
+  const headers = new Headers({ "Cache-Control": "private, no-store" });
+  let state;
+  try {
+    const response = await getAuth(context);
+    if (response.ok) state = await response.json();
+    const expired = response.headers.get("set-cookie");
+    if (expired) headers.set("Set-Cookie", expired);
+  } catch { /* an unavailable session store is not a logout */ }
+  if (!state?.ok || state.transient || typeof state.loggedIn !== "boolean") {
+    return new Response("暂时无法确认登录状态，请稍后刷新重试。", {
+      status: 503, headers: { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-store" },
+    });
   }
-  let item = attempts.get(ip);
-  if (!item || now - item.started >= WINDOW_MS) item = { started: now, failures: 0 };
-  attempts.set(ip, item);
-  return item;
-}
-
-async function equalSecret(a, b) {
-  const [left, right] = await Promise.all([
-    crypto.subtle.digest("SHA-256", encoder.encode(a)),
-    crypto.subtle.digest("SHA-256", encoder.encode(b)),
-  ]);
-  const x = new Uint8Array(left), y = new Uint8Array(right);
-  let different = 0;
-  for (let i = 0; i < x.length; i++) different |= x[i] ^ y[i];
-  return different === 0;
-}
-
-export async function onRequestPost(context) {
-  const authResponse = await getAuth(context);
-  let auth;
-  try { auth = await authResponse.json(); } catch { auth = null; }
-  if (!auth?.loggedIn) return json({ ok: false, error: "请先登录 Samlamp 账号" }, 401);
-
-  const expected = String(context.env?.SAMLAMP_GAME_ACCESS_KEY || "");
-  if (!expected) return json({ ok: false, error: "体验验证暂未配置" }, 503);
-
-  const ip = requestIp(context.request);
-  const now = Date.now();
-  const state = rateState(ip, now);
-  if (state.failures >= MAX_FAILURES) return json({ ok: false, error: "尝试次数过多，请稍后再试" }, 429);
-
-  let input;
-  try { input = await context.request.json(); } catch { input = null; }
-  const supplied = typeof input?.key === "string" ? input.key.slice(0, 128) : "";
-  if (!(await equalSecret(supplied, expected))) {
-    state.failures++;
-    return json({ ok: false, error: "体验密钥不正确" }, 403);
+  if (state.loggedIn) return Response.json({ ok: true }, { headers });
+  if (page) {
+    headers.set("Location", "/profile.html?next=xjyt.html");
+    return new Response(null, { status: 303, headers });
   }
-
-  attempts.delete(ip);
-  return json({ ok: true });
+  return Response.json({ ok: false, error: "请先登录 Samlamp 账号" }, { status: 401, headers });
 }
 
-export async function onRequestGet() {
-  return json({ ok: false, error: "请用 POST" }, 405);
+export function onRequestGet(context) {
+  const uri = context.request.headers.get("X-Forwarded-Uri") || "";
+  return checkSession(context, uri.split("?")[0] === "/xjyt.html");
+}
+
+// Existing clients can still check their session without any request body.
+export function onRequestPost(context) {
+  return checkSession(context, false);
 }
