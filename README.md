@@ -66,7 +66,7 @@ personal-website/
 | QQ | 2946297906（点击可唤起 QQ 临时会话） |
 | Email | samlamp@126.com（注明来意） |
 | 2025 流萤翻唱合集（代表作） | https://www.bilibili.com/video/BV1MnvDByEfw/ |
-| 2026 流萤翻唱合集 | 制作中，占位卡片 |
+| 2026 流萤翻唱合集 | https://www.bilibili.com/video/BV1Av2azaEjY/ |
 
 ## 访客统计（自建为主，Vercount 兜底）
 

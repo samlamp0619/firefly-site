@@ -152,7 +152,7 @@
     { date: "2026-12-31", song: "我想长大是个谎言", singer: "上下左右p/诗岸", submitter: "", link: "" },
 
     /* ---------- 2027.01 ---------- */
-    { date: "2027-01-01", song: "2026流萤翻唱合集", singer: "", submitter: "", link: "" },
+    { date: "2027-01-01", song: "2026流萤翻唱合集", singer: "", submitter: "", link: "https://www.bilibili.com/video/BV1Av2azaEjY/" },
     { date: "2027-01-02", song: "DEMON'S SHOT", singer: "Aiobahn +81/", submitter: "", link: "" },
     { date: "2027-01-08", song: "失眠", singer: "Suki刘舒妤", submitter: "星间一点萤", link: "" },
     { date: "2027-01-15", song: "按下按钮04", singer: "", submitter: "", link: "" },
