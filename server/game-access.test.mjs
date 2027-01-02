@@ -43,4 +43,20 @@ test("game login: no additional credential, fixed redirect, no cached sessions",
   assert.match(expired.headers.get("set-cookie"), /Max-Age=0/);
   assert.equal((await call("guest", "GET", "/game.12345678.js")).status, 401);
   assert.equal((await call("guest", "POST")).status, 401);
+
+  for (const path of ["/bengyiba", "/bengyiba/", "/bengyiba/index.html"]) {
+    const guest = await call("guest", "GET", path);
+    assert.equal(guest.status, 303);
+    assert.equal(guest.headers.get("location"), "/profile.html?next=bengyiba%2F");
+    assert.match(guest.headers.get("cache-control"), /no-store/);
+    assert.equal((await call("valid", "GET", path)).status, 200);
+    assert.equal((await call("offline", "GET", path)).status, 503);
+  }
+  const link = await call("guest", "GET", "/bengyiba/?challenge=BY1-123456-HABCD&next=ignored");
+  const login = new URL(link.headers.get("location"), "https://example.test");
+  assert.equal(login.searchParams.get("next"), "bengyiba/?challenge=BY1-123456-HABCD");
+  const bad = await call("guest", "GET", "/bengyiba/?challenge=invalid");
+  assert.equal(bad.headers.get("location"), "/profile.html?next=bengyiba%2F");
+  assert.equal((await call("guest", "GET", "/bengyiba/game.js")).status, 401);
+  assert.equal((await call("valid", "GET", "/bengyiba/game.js")).status, 200);
 });

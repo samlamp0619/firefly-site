@@ -53,6 +53,22 @@ samlamp.top, www.samlamp.top {
 	# 游戏发布目录独立于网站 Git 工作树。
 	# 每日投稿同步会重建 /srv/samlamp/app，但不会清理这里的游戏版本。
 	# 只接管游戏入口和游戏专用静态资源，避免其他页面被影响。
+	# 崩一把：封面与样式公开；入口及游戏脚本由站点登录保护。
+	@guessGame path /bengyiba /bengyiba/*
+	@guessPlay {
+		path /bengyiba /bengyiba/*
+		not path /bengyiba/orbit.webp /bengyiba/style.css
+	}
+	header @guessPlay Cache-Control "private, no-store"
+	handle @guessGame {
+		forward_auth @guessPlay 127.0.0.1:3000 {
+			uri /api/game-access
+		}
+		file_server {
+			root /srv/samlamp/night-game
+		}
+	}
+
 	redir /xjyt /xjyt.html 302
 	@nightGame path /game /game.html /game-hub.css /game-hub.*.css /xjyt.html /game-sw.js /game.js /game.css /game.*.js /game.*.css /assets/game/* /assets/vendor/three.core.js /assets/vendor/three.module.js /assets/vendor/BufferGeometryUtils.js
 	@nightGameEntry path /game /game-sw.js /game.js /game.css
@@ -102,7 +118,7 @@ samlamp.top, www.samlamp.top {
 	# HTML 每次回源确认，改版立刻生效
 	@page {
 		path *.html /
-		not path /xjyt.html
+		not path /xjyt.html /bengyiba/*
 	}
 	header @page Cache-Control "no-cache"
 	header /xjyt.html Cache-Control "private, no-store"
